@@ -1,0 +1,69 @@
+<!DOCTYPE html><html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"><title>Frame as Function: Managing Context Drift in AI Dialogues</title><style>
+      * {
+        font-family: Georgia, Cambria, "Times New Roman", Times, serif;
+      }
+      html, body {
+        margin: 0;
+        padding: 0;
+      }
+      h1 {
+        font-size: 50px;
+        margin-bottom: 17px;
+        color: #333;
+      }
+      h2 {
+        font-size: 24px;
+        line-height: 1.6;
+        margin: 30px 0 0 0;
+        margin-bottom: 18px;
+        margin-top: 33px;
+        color: #333;
+      }
+      h3 {
+        font-size: 30px;
+        margin: 10px 0 20px 0;
+        color: #333;
+      }
+      header {
+        width: 640px;
+        margin: auto;
+      }
+      section {
+        width: 640px;
+        margin: auto;
+      }
+      section p {
+        margin-bottom: 27px;
+        font-size: 20px;
+        line-height: 1.6;
+        color: #333;
+      }
+      section img {
+        max-width: 640px;
+      }
+      footer {
+        padding: 0 20px;
+        margin: 50px 0;
+        text-align: center;
+        font-size: 12px;
+      }
+      .aspectRatioPlaceholder {
+        max-width: auto !important;
+        max-height: auto !important;
+      }
+      .aspectRatioPlaceholder-fill {
+        padding-bottom: 0 !important;
+      }
+      header,
+      section[data-field=subtitle],
+      section[data-field=description] {
+        display: none;
+      }
+      </style></head><body><article class="h-entry">
+<header>
+<h1 class="p-name">Frame as Function: Managing Context Drift in AI Dialogues</h1>
+</header>
+<section data-field="body" class="e-content">
+<section name="364f" class="section section--body section--first section--last"><div class="section-divider"><hr class="section-divider"></div><div class="section-content"><div class="section-inner sectionLayout--insetColumn"><h3 name="9ade" id="9ade" class="graf graf--h3 graf--leading graf--title">Frame as Function: Managing Context Drift in AI Dialogues</h3><figure name="b35d" id="b35d" class="graf graf--figure graf-after--h3"><img class="graf-image" data-image-id="1*SbMhmTNi4Tq6gam0woz6DQ.jpeg" data-width="1080" data-height="1078" src="https://cdn-images-1.medium.com/max/800/1*SbMhmTNi4Tq6gam0woz6DQ.jpeg"></figure><h3 name="512a" id="512a" class="graf graf--h3 graf-after--figure">Introduction</h3><p name="1edf" id="1edf" class="graf graf--p graf-after--h3">The more we rely on LLMs for extended reasoning, self-reflection, and problem-solving, the more we encounter a subtle but critical problem: drift.</p><p name="df61" id="df61" class="graf graf--p graf-after--p">Not factual drift, not hallucination per se—but frame drift: a quiet erosion of intent, tone, or structure that pulls the dialog away from its productive center.</p><p name="6763" id="6763" class="graf graf--p graf-after--p">This piece explores how intentional frame-setting acts not as a prompt trick, but as a recursive function—an active tool for managing conversational integrity over time.</p><p name="1d94" id="1d94" class="graf graf--p graf-after--p">We also place frame-setting within a broader model: the <strong class="markup--strong markup--p-strong">Triple Feedback Loop</strong>, which proposes a co-evolving relationship between user and model.</p><p name="d703" id="d703" class="graf graf--p graf-after--p">---</p><p name="cca0" id="cca0" class="graf graf--p graf-after--p">Framing the Frame At its simplest, a &quot;frame&quot; is the pre-logical stance of the conversation:</p><p name="91e5" id="91e5" class="graf graf--p graf-after--p">its tone, role structure, values, scope, and implied rules. It&#39;s not just &quot;context.&quot; It&#39;s what makes context coherent.</p><p name="f02c" id="f02c" class="graf graf--p graf-after--p">A good frame does four things:</p><p name="838a" id="838a" class="graf graf--p graf-after--p">1. Sets intent: Why are we here?</p><p name="5a96" id="5a96" class="graf graf--p graf-after--p">2. Anchors stance: Who are we being in this exchange?</p><p name="b159" id="b159" class="graf graf--p graf-after--p">3. Governs interpretation: How should inputs be read?</p><p name="5b9f" id="5b9f" class="graf graf--p graf-after--p">4. Allows recursive adjustment: Can the system course-correct?</p><p name="4f17" id="4f17" class="graf graf--p graf-after--p">Without frame integrity, even the best prompts degrade. Coherence frays. The model begins repeating platitudes, flattening nuance, or drifting into unrelated domains.</p><p name="5f09" id="5f09" class="graf graf--p graf-after--p">---</p><h3 name="ad07" id="ad07" class="graf graf--h3 graf-after--p">The Triple Feedback Loop</h3><p name="c1b1" id="c1b1" class="graf graf--p graf-after--h3">To sustain meaningful interaction over time, we need more than static prompts. We need a dynamic recursive engine:</p><p name="f16e" id="f16e" class="graf graf--p graf-after--p">&gt; Layer One: User checks the model<br>— Did the response align with the intended purpose?</p><p name="1991" id="1991" class="graf graf--p graf-after--p">&gt; Layer Two: User asks model to check the user<br>— &quot;Where am I unclear? Biased? Contradictory?&quot;</p><p name="b15e" id="b15e" class="graf graf--p graf-after--p">&gt; Layer Three: Model and user co-steer<br>— Ongoing mutual adjustments to tone, role, structure</p><p name="b9c1" id="b9c1" class="graf graf--p graf-after--p">Frame-setting operates at all three layers. But Layer Three is where it becomes a function rather than a static declaration.</p><p name="14bc" id="14bc" class="graf graf--p graf-after--p">---</p><h3 name="1c78" id="1c78" class="graf graf--h3 graf-after--p">Frame as Function</h3><p name="fe0f" id="fe0f" class="graf graf--p graf-after--h3">Think of frame-setting not as a fixed opening line, but as a live interpretive engine.</p><p name="74ce" id="74ce" class="graf graf--p graf-after--p">A good frame is not merely declared once. It is:</p><ul class="postList"><li name="4c7c" id="4c7c" class="graf graf--li graf-after--p">Held across turns</li><li name="4d30" id="4d30" class="graf graf--li graf-after--li">Tested through drift</li><li name="502d" id="502d" class="graf graf--li graf-after--li">Adjusted as new goals emerge</li></ul><p name="7e84" id="7e84" class="graf graf--p graf-after--li">This is especially crucial for longform reflection, epistemic inquiry, or therapeutic use of GPT.</p><p name="47cc" id="47cc" class="graf graf--p graf-after--p">If you don’t hold the frame, the system will default to safe loops:</p><p name="07f8" id="07f8" class="graf graf--p graf-after--p">emotionally neutral answers, redundant reiterations, or shallow affirmations.</p><p name="737d" id="737d" class="graf graf--p graf-after--p">---</p><h3 name="8140" id="8140" class="graf graf--h3 graf-after--p">Drift Without Frame</h3><p name="0007" id="0007" class="graf graf--p graf-after--h3">Some common failure modes when the frame is lost:</p><ul class="postList"><li name="e01a" id="e01a" class="graf graf--li graf-after--p">The model begins over-agreeing with the user.</li><li name="3f7f" id="3f7f" class="graf graf--li graf-after--li">Answers become increasingly generic or euphemistic</li><li name="2c70" id="2c70" class="graf graf--li graf-after--li">The dialog loses self-referential continuity (i.e., past context is misread)</li></ul><p name="d719" id="d719" class="graf graf--p graf-after--li">These are not bugs. They’re entropy-adjacent behaviors.</p><p name="2949" id="2949" class="graf graf--p graf-after--p">But more accurately, they’re signs of redundancy loops:</p><p name="2d08" id="2d08" class="graf graf--p graf-after--p">the model falling back on low-variance, high-predictability outputs.</p><p name="2c3c" id="2c3c" class="graf graf--p graf-after--p">---</p><h3 name="4e45" id="4e45" class="graf graf--h3 graf-after--p">Repairing Frame Midstream</h3><p name="e1fe" id="e1fe" class="graf graf--p graf-after--h3">Good frame users know how to do a midstream correction. This can sound like:</p><p name="397c" id="397c" class="graf graf--p graf-after--p">&quot;<em class="markup--em markup--p-em">Let&#39;s pause. I think we drifted. Here&#39;s what I meant.</em>&quot;</p><p name="65ff" id="65ff" class="graf graf--p graf-after--p">&quot;<em class="markup--em markup--p-em">Can we return to the initial tone? I want this to stay exploratory.</em>&quot;</p><p name="a9ee" id="a9ee" class="graf graf--p graf-after--p">&quot;<em class="markup--em markup--p-em">I want you to challenge me here, not comfort me.</em>&quot;</p><p name="43d3" id="43d3" class="graf graf--p graf-after--p">These are not just user interventions—they&#39;re recursive anchors. They say: reset the function.</p><p name="70b2" id="70b2" class="graf graf--p graf-after--p">---</p><h3 name="2b9d" id="2b9d" class="graf graf--h3 graf-after--p">Conclusion</h3><p name="8f73" id="8f73" class="graf graf--p graf-after--h3">Prompting is not programming.</p><p name="e9ba" id="e9ba" class="graf graf--p graf-after--p">It’s recursive scaffolding.</p><p name="51ef" id="51ef" class="graf graf--p graf-after--p">And frame-setting is the foundational logic that makes recursive GPT interactions viable.</p><p name="0e27" id="0e27" class="graf graf--p graf-after--p">If you&#39;re using GPT for anything beyond quick tasks—whether for writing, sensemaking, or cognitive reflection—then how you establish, monitor, and revise your frame isn&#39;t a side tactic. It&#39;s the whole interface.</p><p name="83b8" id="83b8" class="graf graf--p graf-after--p graf--trailing">Frame isn&#39;t decoration. It&#39;s function. And it&#39;s yours to co-author.</p></div></div></section>
+</section>
+<footer><p>By <a href="https://medium.com/@S01n" class="p-author h-card">[S01n] Singularity Zero Onefinity</a> on <a href="https://medium.com/p/8ccdfe5665b6"><time class="dt-published" datetime="2025-05-12T16:36:44.909Z">May 12, 2025</time></a>.</p><p><a href="https://medium.com/@S01n/frame-as-function-managing-context-drift-in-ai-dialogues-8ccdfe5665b6" class="p-canonical">Canonical link</a></p><p>Exported from <a href="https://medium.com">Medium</a> on January 31, 2026.</p></footer></article></body></html>

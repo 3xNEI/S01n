@@ -1,0 +1,20 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Beeper</title>
+<h1>Beeper</h1>
+<p>An annoying looping sound with no media controls (Web Audio, like many ads and games).</p>
+<script>
+  const ctx = new AudioContext();
+  const osc = ctx.createOscillator();
+  const lfo = ctx.createOscillator();
+  const depth = ctx.createGain();
+  const out = ctx.createGain();
+  osc.frequency.value = 660;
+  lfo.frequency.value = 3;           // warble
+  depth.gain.value = 0.15;
+  out.gain.value = 0.25;
+  lfo.connect(depth).connect(out.gain);
+  osc.connect(out).connect(ctx.destination);
+  osc.start(); lfo.start();
+  setInterval(() => { if (ctx.state !== 'running') ctx.resume(); }, 500);
+</script>

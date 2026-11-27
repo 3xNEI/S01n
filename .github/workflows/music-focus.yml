@@ -1,0 +1,41 @@
+name: Music Focus (Windows build + test)
+
+on:
+  push:
+    paths:
+      - 'music-focus/**'
+      - '.github/workflows/music-focus.yml'
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build MusicFocus.exe
+        run: dotnet build music-focus/MusicFocus.csproj -c Release
+
+      - name: Unit tests (decision logic)
+        run: dotnet run --project music-focus/tests/MatchingTests -c Release
+
+      - name: Upload MusicFocus.exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: MusicFocus
+          path: music-focus/bin/Release/net472/MusicFocus.exe
+
+      - name: Install a virtual sound card
+        uses: LABSN/sound-ci-helpers@v1
+
+      - name: End-to-end test (Chrome, Edge, Firefox, window-less sound)
+        shell: pwsh
+        run: ./music-focus/tests/e2e/run-e2e.ps1 -Exe music-focus/bin/Release/net472/MusicFocus.exe -Out "$env:RUNNER_TEMP/mf-e2e"
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-reports
+          path: ${{ runner.temp }}/mf-e2e/*.txt

@@ -1,0 +1,26 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Test Song - Fake Music</title>
+<h1>Test Song</h1>
+<p>A looping &lt;audio&gt; element with Media Session metadata (like YouTube / Spotify Web).</p>
+<audio id="a" loop></audio>
+<script>
+  // 10 s of a soft two-tone melody as a WAV blob, so no media file is needed.
+  const rate = 22050, secs = 10, n = rate * secs;
+  const buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+  const w = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  w(36, 'data'); v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) {
+    const f = (Math.floor(i / (rate / 2)) % 2) ? 392 : 330;
+    v.setInt16(44 + i * 2, Math.sin(2 * Math.PI * f * i / rate) * 9000, true);
+  }
+  const a = document.getElementById('a');
+  a.src = URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+  navigator.mediaSession.metadata = new MediaMetadata({ title: 'Test Song', artist: 'Test Artist', album: 'CI' });
+  const tryPlay = () => a.play().catch(() => {});
+  tryPlay();
+  setInterval(() => { if (a.paused) tryPlay(); }, 1000);
+</script>

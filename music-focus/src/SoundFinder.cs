@@ -58,7 +58,20 @@ namespace MusicFocus
         {
             if (!Tabs.TryGetValue(w.Hwnd, out var list))
             {
-                list = TabFinder.GetTabs(w.Hwnd, Errors);
+                if (!Matching.MayHaveTabs(w.ClassName))
+                {
+                    list = new List<TabInfo>();
+                }
+                else
+                {
+                    list = TabFinder.GetTabs(w.Hwnd, Errors);
+                    if (list.Count == 0)
+                    {
+                        // Browsers build their accessibility tree on first request; give it a moment.
+                        System.Threading.Thread.Sleep(400);
+                        list = TabFinder.GetTabs(w.Hwnd, Errors);
+                    }
+                }
                 Tabs[w.Hwnd] = list;
             }
             return list;

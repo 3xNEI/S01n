@@ -54,6 +54,10 @@ static class Program
         Check(Matching.StripMarkers("Beeper - Audio playing") == "Beeper", "strip marker");
         Check(Matching.StripMarkers("Beeper") == "Beeper", "strip no-op");
 
+        // --- which windows get their tab strip read ---
+        Check(Matching.MayHaveTabs("Chrome_WidgetWin_1") && Matching.MayHaveTabs("MozillaWindowClass"), "browser classes scanned");
+        Check(!Matching.MayHaveTabs("OpusApp") && !Matching.MayHaveTabs("Notepad") && !Matching.MayHaveTabs(null), "other apps not scanned");
+
         // --- priority tiers ---
         Check(Matching.Tier(true, true) == 0 && Matching.Tier(false, true) == 1
               && Matching.Tier(true, false) == 2 && Matching.Tier(false, false) == 3, "tiers");

@@ -25,7 +25,7 @@ namespace MusicFocus
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(320, 146);
+            ClientSize = new Size(320, 160);
             BackColor = Color.White;
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
 
@@ -47,7 +47,7 @@ namespace MusicFocus
 
             status = new Label
             {
-                Bounds = new Rectangle(16, 82, 288, 40),
+                Bounds = new Rectangle(16, 82, 288, 52),
                 ForeColor = Color.FromArgb(90, 90, 100),
                 Text = "Jumps to the app or browser tab that's making sound.",
                 AutoEllipsis = true,
@@ -55,7 +55,7 @@ namespace MusicFocus
 
             mute = new LinkLabel
             {
-                Bounds = new Rectangle(16, 122, 288, 18),
+                Bounds = new Rectangle(16, 136, 288, 18),
                 Text = "Mute it",
                 Visible = false,
                 LinkColor = Accent,

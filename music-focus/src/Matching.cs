@@ -65,6 +65,15 @@ namespace MusicFocus
 
         public static bool IsGenericHost(string exe) => GenericHosts.Contains(NormalizeExe(exe));
 
+        /// <summary>
+        /// Window classes whose tab strips are worth reading: Chromium/Electron ("Chrome_WidgetWin_*")
+        /// and Gecko ("MozillaWindowClass"). Other apps are focused without scanning their UI.
+        /// </summary>
+        public static bool MayHaveTabs(string windowClass) =>
+            !string.IsNullOrEmpty(windowClass)
+            && (windowClass.StartsWith("Chrome_WidgetWin", StringComparison.Ordinal)
+                || windowClass.Equals("MozillaWindowClass", StringComparison.Ordinal));
+
         public static bool IsStopParent(string exe) => StopParents.Contains(NormalizeExe(exe));
 
         /// <summary>

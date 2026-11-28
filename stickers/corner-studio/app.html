@@ -224,10 +224,10 @@ button, input { font: inherit; color: inherit; }
       <h3 class="group">Size</h3>
       <div class="field"><label for="inSize">Sticker size</label><output id="outSize" for="inSize">30 cm</output>
         <input type="range" id="inSize" min="10" max="200" step="1" value="30"><small>Scales the whole box, up to 2 m on its longest edge. The artwork keeps its shape; the sweet spot moves back as it grows.</small></div>
-      <h3 class="group">Stretch <span>or drag A, B, C in the room</span></h3>
-      <div class="field"><label for="inSx">A · along the left wall</label><output id="outSx" for="inSx">30 cm</output><input type="range" id="inSx" min="10" max="200" step="1" value="30"></div>
-      <div class="field"><label for="inSy">B · along the right wall</label><output id="outSy" for="inSy">30 cm</output><input type="range" id="inSy" min="10" max="200" step="1" value="30"></div>
-      <div class="field"><label for="inSd">C · down the corner</label><output id="outSd" for="inSd">30 cm</output><input type="range" id="inSd" min="10" max="200" step="1" value="30"><small>Each edge stretches the artwork with it, so the illusion still holds from the moved sweet spot.</small></div>
+      <h3 class="group">Stretch <span>or drag the box's corners in the room</span></h3>
+      <div class="field"><label for="inSx">Along the left wall</label><output id="outSx" for="inSx">30 cm</output><input type="range" id="inSx" min="10" max="200" step="1" value="30"></div>
+      <div class="field"><label for="inSy">Along the right wall</label><output id="outSy" for="inSy">30 cm</output><input type="range" id="inSy" min="10" max="200" step="1" value="30"></div>
+      <div class="field"><label for="inSd">Down the corner</label><output id="outSd" for="inSd">30 cm</output><input type="range" id="inSd" min="10" max="200" step="1" value="30"><small>Each edge stretches the artwork with it, so the illusion still holds from the moved sweet spot.</small></div>
       <h3 class="group">Distort <span>re-projects the artwork</span></h3>
       <p class="small">Same object, seen from a new spot: the stickers are redrawn for it. Drag slowly to watch the artwork morph.</p>
       <div class="field"><label for="inRatio">Depth</label><output id="outRatio" for="inRatio">5.2×</output>
@@ -2388,16 +2388,16 @@ beacon.add(new THREE.Mesh(new THREE.SphereGeometry(14, 20, 14), new THREE.MeshBa
 
 // A, B, C: draggable handles where the box meets the three corner lines
 const AXIS3 = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, -1, 0)];   // room x, y, d in three.js
-const handles = ['A', 'B', 'C'].map((letter, i) => {
-  const tex = canvasTexture(128, 128, (c) => {
-    c.fillStyle = '#c4006a'; c.beginPath(); c.arc(64, 64, 56, 0, Math.PI * 2); c.fill();
-    c.strokeStyle = '#ffffff'; c.lineWidth = 9; c.stroke();
-    c.fillStyle = '#ffffff'; c.font = '700 66px system-ui, -apple-system, Segoe UI, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(letter, 64, 69);
-  });
-  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
-  sp.renderOrder = 20; sp.userData.axis = i; scene.add(sp);
+const dotTex = canvasTexture(64, 64, (c) => {
+  c.fillStyle = '#ffffff'; c.beginPath(); c.arc(32, 32, 30, 0, Math.PI * 2); c.fill();
+  c.fillStyle = '#c4006a'; c.beginPath(); c.arc(32, 32, 21, 0, Math.PI * 2); c.fill();
+});
+const handles = [0, 1, 2].map((i) => {
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTex, depthTest: false, transparent: true }));
+  sp.renderOrder = 20; sp.userData.axis = i; sp.visible = false; scene.add(sp);
   return sp;
 });
+let grabbable = false, hoverAxis = -1;
 window.__cornerStudio = { camera, handles, fit };   // lets automated tests find the handles
 function placeHandles() { const e = extMm(); handles.forEach((h, i) => h.position.copy(AXIS3[i].clone().multiplyScalar(e[i]))); }
 let dragAxis = -1;
@@ -2407,10 +2407,17 @@ function pointerRay(ev) {
   ray.setFromCamera(new THREE.Vector2(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1), camera);
   return ray;
 }
+const HANDLE_PX = 12;                    // the dot under the pointer; the grab area is larger
 function pickHandle(ev) {
-  if (!handles[0].visible) return -1;
-  const hit = pointerRay(ev).intersectObjects(handles, false)[0];
-  return hit ? hit.object.userData.axis : -1;
+  if (!grabbable) return -1;
+  const r = canvas.getBoundingClientRect();
+  let best = -1, bestD = coarse ? 28 : 18;
+  handles.forEach((h, i) => {
+    const v = h.position.clone().project(camera);
+    const d = Math.hypot(r.left + ((v.x + 1) / 2) * r.width - ev.clientX, r.top + ((1 - v.y) / 2) * r.height - ev.clientY);
+    if (v.z < 1 && d < bestD) { best = i; bestD = d; }
+  });
+  return best;
 }
 function dragHandle(ev) {                // closest point on the corner line to the pointer ray
   const { origin: o, direction: d } = pointerRay(ev).ray, a = AXIS3[dragAxis], b = a.dot(d), den = 1 - b * b;
@@ -2473,8 +2480,9 @@ function updateCamera() {
   camera.position.copy(L(...p)); camera.up.set(0, 1, 0); camera.lookAt(lookAt);
   const dist = Math.hypot(p[0] - e[0], p[1] - e[1], p[2] - e[2]);
   beacon.visible = dist > 140 * Math.max(1, sizeMm() / 300);
-  const showHandles = dragAxis >= 0 || revealGroup.visible || !$('pane-fit').hidden || dist / sweet.r > 0.03;
-  for (const h of handles) { h.visible = showHandles; h.scale.setScalar(Math.max(30, camera.position.distanceTo(h.position) * 0.05)); }
+  grabbable = dragAxis >= 0 || revealGroup.visible || !$('pane-fit').hidden || dist / sweet.r > 0.03;
+  const perPx = (2 * Math.tan((camera.fov * DEG) / 2)) / window.innerHeight;     // world units per screen pixel, per unit of depth
+  handles.forEach((h, i) => { h.visible = grabbable && (i === dragAxis || (dragAxis < 0 && i === hoverAxis)); h.scale.setScalar(HANDLE_PX * perPx * camera.position.distanceTo(h.position)); });
   if (contents) contents.visible = p[2] < CEIL - 20;      // under the floor (huge stickers): see through it
   updateMeter(p, dist);
 }
@@ -2501,14 +2509,14 @@ function goSweet(rate = 3.2) { stopWander(); Object.assign(target, sweet); glide
 canvas.addEventListener('pointerdown', (e) => {
   canvas.setPointerCapture(e.pointerId);
   const h = pointers.size ? -1 : pickHandle(e);
-  if (h >= 0) { dragAxis = h; stopWander(); canvas.classList.add('dragging'); return; }
+  if (h >= 0) { dragAxis = h; stopWander(); canvas.classList.add('dragging'); dirty = true; return; }
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY });
   canvas.classList.add('dragging'); stopWander(); glideRate = 14;
   if (pointers.size === 2) { const [a, b] = [...pointers.values()]; pinchStart = Math.hypot(a.x - b.x, a.y - b.y); }
 });
 canvas.addEventListener('pointermove', (e) => {
   if (dragAxis >= 0) { dragHandle(e); return; }
-  if (!pointers.size) { canvas.style.cursor = pickHandle(e) >= 0 ? 'ew-resize' : ''; return; }
+  if (!pointers.size) { const h = pickHandle(e); if (h !== hoverAxis) { hoverAxis = h; dirty = true; } canvas.style.cursor = h >= 0 ? 'move' : ''; return; }
   const p = pointers.get(e.pointerId); if (!p) return;
   const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
   if (pointers.size === 1) { const k = 0.26 * DEG * (coarse ? 1.15 : 1); target.az -= dx * k; target.el -= dy * k; }

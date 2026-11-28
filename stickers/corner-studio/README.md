@@ -16,7 +16,7 @@ Open `index.html` in a browser. It's one self-contained page; it only loads thre
   - The ring at the top right shows how close you are to the sweet spot, and a ring on the floor marks where to stand.
 - **Size & distort:**
   - **Sticker size** (10 cm to 2 m) resizes the printed stickers. The artwork keeps its shape, and the sweet spot moves back as they grow.
-  - **Stretch:** drag the **A**, **B** and **C** handles in the room (or use their sliders) to stretch the box along each corner line: A along the left wall, B along the right wall, C down the corner. The stickers become rectangles and the artwork stretches with them, so the illusion still holds from the moved sweet spot.
+  - **Stretch:** drag any of the box's three outer corners along its corner line (or use the sliders) to stretch the box: along the left wall, along the right wall, or down the corner. A small dot appears under the pointer when a corner can be dragged. The stickers become rectangles and the artwork stretches with them, so the illusion still holds from the moved sweet spot.
   - **Depth** and **Tilt** distort the artwork: they move the viewpoint and re-project the stickers for it.
   - **Ceiling height** only changes the preview room.
 - **Export:** download the three stickers and a layout sheet as true-size SVGs, either one by one or as a ZIP with a README that says where to stand.

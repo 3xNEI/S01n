@@ -120,6 +120,8 @@ button, input { font: inherit; color: inherit; }
 .note::before { content: ""; width: 7px; height: 7px; border-radius: 1px; border: 1.5px dashed var(--accent); flex: none; transform: translateY(1px); }
 .reveal-note { margin: 0; font-size: 12px; color: var(--accent); }
 
+.search { width: 100%; min-height: 36px; box-sizing: border-box; border-radius: 10px; border: 1px solid var(--line); background: var(--field); padding: 0 12px; font-size: 13px; }
+.search:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -12px; padding: 0 12px; }
 .chips::-webkit-scrollbar, .sets::-webkit-scrollbar { display: none; }
 .chip { flex: none; min-height: 30px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--line); background: transparent; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
@@ -221,6 +223,7 @@ button, input { font: inherit; color: inherit; }
       <p class="blurb" id="setBlurb">Generating the stickers…</p>
       <p class="note" id="setPrint"></p>
       <p class="reveal-note" id="revealNote" hidden>Magenta outlines are the three flat stickers. The dashed box is the cube they imitate, and the floor ring marks where to stand.</p>
+      <input class="search" type="search" id="setSearch" placeholder="Search sets by name, number or family" aria-label="Search sets" autocomplete="off">
       <div class="chips" id="chips" role="group" aria-label="Filter by family"></div>
       <nav class="sets" id="sets" aria-label="Sticker sets"></nav>
     </section>
@@ -476,6 +479,7 @@ function bspOrder(items, eye) {
     const { n, w } = best;
     const front = [], back = [], cop = [];
     for (const p of items) {
+      if (p === best) { cop.push(p); continue; }    // a splitter never splits itself, so the walk always terminates
       const cl = classify(p, n, w);
       if (cl === 0) cop.push(p);
       else if (cl === 1) front.push(p);
@@ -497,19 +501,19 @@ class Scene {
     this.size = S; this.eye = VIEW_EYE; this.light = norm(light); this.ordered = ordered;
     this.items = []; this.bg = [[], [], []]; this.raw = [[], [], []]; this.defs = '';
     this.casters = []; this.shadows = []; this.shadowRgb = [24, 10, 14];
+    this.holes = null;                       // portal scenes: hole outline (3D points) on each surface
   }
   add(pts, mat, o = {}) {
     const n = o.n || newell(pts);
     if (o.cast !== false && this.shadows.length) this.casters.push([pts, n]);
-    pts = clipOctant(pts);
-    if (pts.length < 3) return;
+    if (!o.behind) { pts = clipOctant(pts); if (pts.length < 3) return; }
     const c = centroid(pts);
     if (dot(n, sub(this.eye, c)) <= 1e-9) return;
     const rgb = o.rgb ? clampRgb(col(o.rgb)) : mat.shade(n, c, this, o.gain ?? 1);
-    for (let ax = 0; ax < 3; ax++) {
+    if (!o.behind && !o.front) for (let ax = 0; ax < 3; ax++) {
       if (n[ax] > 0.999 && pts.every((p) => Math.abs(p[ax]) < 1e-6)) { this.bg[ax].push([pts, rgb]); return; }
     }
-    this.items.push({ pts, rgb, layer: o.layer || 0, n, w: dot(n, pts[0]) });
+    this.items.push({ pts, rgb, layer: o.layer || 0, n, w: dot(n, pts[0]), behind: !!o.behind });
   }
   solid(faces, mat, o = {}) {
     const inside = o.inside || centroid(faces.flat());
@@ -528,9 +532,12 @@ class Scene {
   caster(pts, n) { if (this.shadows.length) this.casters.push([pts, n]); }
 
   stickers() {
-    const polys = this.ordered ? this.items : bspOrder(this.items, this.eye);
-    const res = [0, 1, 2].map((ax) => ({ bg: this.bg[ax], shadow: this.shadows.map(() => []), art: [], raw: this.raw[ax] }));
+    const ord = (list) => (this.ordered ? list : bspOrder(list, this.eye));
+    const polys = ord(this.items.filter((p) => !p.behind)), back = ord(this.items.filter((p) => p.behind));
+    const res = [0, 1, 2].map((ax) => ({ bg: this.bg[ax], shadow: this.shadows.map(() => []), art: [], raw: this.raw[ax], behind: [], hole: null }));
     let ext = this.size;
+    const holeExt = [0, 0, 0];
+    if (this.holes) this.holes.forEach((h, ax) => { for (const p of h) for (const o of others(ax)) holeExt[ax] = Math.max(holeExt[ax], p[o]); res[ax].hole = h; });
     this.shadows.forEach(([ldir], li) => {
       const L = norm(ldir);
       for (const [pts, n] of this.casters) {
@@ -556,11 +563,26 @@ class Scene {
         for (const p of pr) ext = Math.max(ext, p[o1], p[o2]);
       }
     }
+    for (const poly of back) {             // seen through the hole: clip to the hole's box; the SVG clipPath does the rest
+      for (let ax = 0; ax < 3; ax++) {
+        if (!holeExt[ax]) continue;
+        let pr = poly.pts.map((p) => { const tt = E[ax] / (E[ax] - p[ax]); return [E[0] + tt * (p[0] - E[0]), E[1] + tt * (p[1] - E[1]), E[2] + tt * (p[2] - E[2])]; });
+        for (const o of others(ax)) {
+          if (pr.length < 3) break;
+          pr = clipPlane(pr, AXV[o], 0);
+          if (pr.length >= 3) pr = clipPlane(pr, mul(AXV[o], -1), -holeExt[ax] - 1);
+        }
+        if (pr.length >= 3) res[ax].behind.push([pr, poly.rgb]);
+      }
+    }
+    for (let ax = 0; ax < 3; ax++) ext = Math.max(ext, holeExt[ax]);
     const W = Math.ceil(ext / 10 - 1e-6) * 10;
     for (let ax = 0; ax < 3; ax++) {
       const conv = (list) => list.map(([pts, rgb]) => [pts.map((p) => toXY(p, ax, W)), rgb]).filter(([q]) => Math.abs(area2(q)) > 1e-3);
       res[ax].bg = conv(res[ax].bg);
       res[ax].art = conv(res[ax].art);
+      res[ax].behind = conv(res[ax].behind);
+      if (res[ax].hole) res[ax].hole = res[ax].hole.map((p) => toXY(p, ax, W));
       res[ax].shadow = res[ax].shadow.map(conv);
     }
     return { res, W };
@@ -677,7 +699,7 @@ function paths(list, stroke = true) {
   flush();
   return out;
 }
-function stickerInner(layer, shadowOps) {
+function stickerInner(layer, shadowOps, ax) {
   let s = '<g stroke-width="0.25" stroke-linejoin="round">\n' + paths(layer.bg) + '</g>\n';
   s += layer.raw.join('\n');
   layer.shadow.forEach((list, i) => {
@@ -685,6 +707,10 @@ function stickerInner(layer, shadowOps) {
     const c = toHex(list[0][1]);
     s += `<g opacity="${shadowOps[i]}" fill="${c}" stroke="${c}" stroke-width="0.4" stroke-linejoin="round">\n` + paths(list, false) + '</g>\n';
   });
+  if (layer.behind.length && layer.hole) {
+    s += `<clipPath id="hole-${ax}"><path d="${pathD(layer.hole)}"/></clipPath>\n`;
+    s += `<g clip-path="url(#hole-${ax})" stroke-width="0.25" stroke-linejoin="round">\n` + paths(layer.behind) + '</g>\n';
+  }
   s += '<g stroke-width="0.25" stroke-linejoin="round">\n' + paths(layer.art) + '</g>\n';
   return s;
 }
@@ -719,7 +745,7 @@ function layoutSvg(inners, W, Wmm, defs, title, eyeMm) {
 function renderScene(sc) {
   const { res, W } = sc.stickers();
   const ops = sc.shadows.map(([, op]) => op);
-  return { W, defs: sc.defs, inners: res.map((layer) => stickerInner(layer, ops)), count: res.reduce((n, l) => n + l.art.length, 0) };
+  return { W, defs: sc.defs, inners: res.map((layer, ax) => stickerInner(layer, ops, ax)), count: res.reduce((n, l) => n + l.art.length, 0) };
 }
 
 // ============================================================ families ====
@@ -748,7 +774,7 @@ const GRAPHIC = {
   },
   tiles(d, ax, r) {
     d(rect(0, 0, S, S), 'grout');
-    const n = 3, t = S / n, gap = S * 0.022;
+    const n = 4, t = S / n, gap = S * 0.02;
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) d(rect(i * t + gap, j * t + gap, (i + 1) * t - gap, (j + 1) * t - gap), Math.floor(r() * 5));
   },
   diagonal(d) {
@@ -1007,6 +1033,7 @@ function tiledCube(v) {
   const F = (ax, u_, w_, dep = 0) => { const [u, w] = others(ax); return P(ax, S - dep, u, u_, w, w_); };
   for (let ax = 0; ax < 3; ax++) {           // coffer floors and mosaic
     const put = (poly, c) => { if (poly.length >= 3) sc.add(poly.map(([x, y]) => F(ax, x, y, h)), glaze(c), { n: AXV[ax], cast: false }); };
+    if (v.celtic) { put(rect(p0, p0, p1, p1), pal.ground); plait(put, p0, p0, p1, p1, (p1 - p0) / (2 * v.cells), v.frac, pal, v.double); continue; }
     put(rect(p0, p0, p1, p1), pal.joint);
     for (let i = 0; i < v.tiles; i++) for (let j = 0; j < v.tiles; j++) {
       const g = 0.012 * t;
@@ -1028,7 +1055,11 @@ function tiledCube(v) {
     const q = (u0, w0, u1, w1, m) => sc.add([F(ax, u0, w0), F(ax, u1, w0), F(ax, u1, w1), F(ax, u0, w1)], m, { n, cast: false });
     if (wf > 0) {
       q(0, 0, a, wf, frameM); q(0, a - wf, a, a, frameM); q(0, wf, wf, a - wf, frameM); q(a - wf, wf, a, a - wf, frameM);
-      if (v.inlay) {
+      if (v.celtic) {
+        const putS = (poly, c) => { if (poly.length >= 3) sc.add(poly.map(([x, y]) => F(ax, x, y)), glaze(c), { n, cast: false }); };
+        const cord = { rib: pal.cord || pal.metal, out: pal.out, det: pal.det };
+        for (const [u0, w0, u1, w1] of [[0, 0, a, wf], [0, a - wf, a, a], [0, wf, wf, a - wf], [a - wf, wf, a, a - wf]]) plait(putS, u0 + 2, w0 + 2, u1 - 2, w1 - 2, wf / 2.6, 0.62, cord, false);
+      } else if (v.inlay) {
         const g0 = wf * 0.5 - 1.6, g1 = wf * 0.5 + 1.6;
         q(g0, g0, a - g0, g1, gold); q(g0, a - g1, a - g0, a - g0, gold); q(g0, g1, g1, a - g1, gold); q(a - g1, g1, a - g0, a - g1, gold);
         for (const [cu, cw] of [[wf / 2, wf / 2], [a - wf / 2, wf / 2], [wf / 2, a - wf / 2], [a - wf / 2, a - wf / 2]])
@@ -1046,14 +1077,24 @@ function tiledCube(v) {
         const ac = norm(across), along = AXV[a3];
         for (let k = 0; k < v.studs; k++) {
           const m = mk(S - ch / 2, S - ch / 2, (a * (k + 0.5)) / v.studs);
-          sc.add([addv(m, mul(along, 8)), addv(m, mul(ac, ch * 0.42)), addv(m, mul(along, -8)), addv(m, mul(ac, -ch * 0.42))], glaze(pal.c1), { n: norm(n), cast: false });
+          if (v.celtic) {
+            const boss = (f) => Array.from({ length: 12 }, (_, q) => addv(m, addv(mul(along, ch * 0.34 * f * Math.cos((q * Math.PI) / 6)), mul(ac, ch * 0.34 * f * Math.sin((q * Math.PI) / 6)))));
+            sc.add(boss(1), glaze(pal.out), { n: norm(n), cast: false }); sc.add(boss(0.8), glaze(pal.c1), { n: norm(n), cast: false }); sc.add(boss(0.35), gold, { n: norm(n), cast: false });
+          } else sc.add([addv(m, mul(along, 8)), addv(m, mul(ac, ch * 0.42)), addv(m, mul(along, -8)), addv(m, mul(ac, -ch * 0.42))], glaze(pal.c1), { n: norm(n), cast: false });
         }
       }
     }
     const tri = [[S, a, a], [a, S, a], [a, a, S]], n = norm([1, 1, 1]), cen = centroid(tri);
     sc.add(tri, gold, { n, cast: false });
-    sc.add(tri.map((p) => lerp(cen, p, 0.62)), glaze(pal.c1), { n, cast: false });
-    sc.add(tri.map((p) => lerp(cen, p, 0.3)), gold, { n, cast: false });
+    if (v.celtic) {
+      const e1 = norm(sub(tri[0], cen)), e2 = cross(n, e1), rin = len(sub(lerp(tri[1], tri[2], 0.5), cen)) * 0.92;
+      const to3 = ([x, y]) => addv(cen, addv(mul(e1, x), mul(e2, y)));
+      sc.add(circle(0, 0, rin, 30).map(to3), glaze(pal.ground), { n, cast: false });
+      for (const [hw, c] of [[rin * 0.085, pal.out], [rin * 0.055, pal.rib]]) for (const arm of triskele(rin * 0.95)) for (const qd of ribbon(arm, hw)) sc.add(qd.map(to3), glaze(c), { n, cast: false });
+    } else {
+      sc.add(tri.map((p) => lerp(cen, p, 0.62)), glaze(pal.c1), { n, cast: false });
+      sc.add(tri.map((p) => lerp(cen, p, 0.3)), gold, { n, cast: false });
+    }
   }
   return sc;
 }
@@ -1097,7 +1138,7 @@ function crystals(v, r) {
   let made = 0, tries = 0;
   while (made < v.count && tries++ < v.count * 60) {
     const ax = Math.floor(r() * 3), [u, w] = others(ax);
-    const base = P(ax, -10, u, 15 + r() * 150, w, 15 + r() * 150);
+    const base = P(ax, -10, u, 15 + r() * 175, w, 15 + r() * 175);
     const dir = norm(addv(addv(mul(AXV[ax], 1.0), mul(AXV[u], (r() - 0.35) * 0.9)), addv(mul(AXV[w], (r() - 0.35) * 0.9), [0.25, 0.25, 0.25])));
     const Ln = v.size * (0.45 + r() * 0.55), rad = Ln * (0.13 + r() * 0.07);
     const tip = addv(base, mul(dir, Ln + rad * 1.3));
@@ -1272,6 +1313,418 @@ function reliquary(v, r) {
   return sc;
 }
 
+// ------------------------------------------------------- knots & spirals ---
+function strip2(cx, cw, dx, dw, t0, t1, hw) {
+  const nx = -dw, nw = dx;
+  return [[cx + dx * t0 + nx * hw, cw + dw * t0 + nw * hw], [cx + dx * t1 + nx * hw, cw + dw * t1 + nw * hw],
+    [cx + dx * t1 - nx * hw, cw + dw * t1 - nw * hw], [cx + dx * t0 - nx * hw, cw + dw * t0 - nw * hw]];
+}
+// Celtic plait: two families of diagonal ribbons, over and under in turn at every crossing.
+function plait(put, u0, w0, u1, w1, c, frac, pal, double) {
+  const R2 = Math.SQRT1_2, half = (frac * Math.SQRT2 * c) / 2, o = Math.max(0.6, c * 0.1), span = (u1 - u0) + (w1 - w0) + 4 * c;
+  const box = (q) => clipBox2(q, u0, w0, u1, w1);
+  const seg = (ax0, aw0, dx, dw, t0, t1) => {
+    put(box(strip2(ax0, aw0, dx, dw, t0, t1, half + o)), pal.out);
+    put(box(strip2(ax0, aw0, dx, dw, t0, t1, half)), pal.rib);
+    if (double) { put(box(strip2(ax0, aw0, dx, dw, t0, t1, half * 0.42)), pal.out); put(box(strip2(ax0, aw0, dx, dw, t0, t1, half * 0.26)), pal.det); }
+  };
+  const aMin = Math.floor(-(w1 - w0) / (2 * c)) - 1, aMax = Math.ceil((u1 - u0) / (2 * c)) + 1;
+  const bMax = Math.ceil((u1 - u0 + (w1 - w0)) / (2 * c)) + 1;
+  for (let a = aMin; a <= aMax; a++) seg(u0 + 2 * a * c, w0, R2, R2, -span, span);           // '/' ribbons
+  for (let b = -1; b <= bMax; b++) seg(u0 + (2 * b + 1) * c, w0, -R2, R2, -span, span);     // '\' ribbons, on top
+  const L = half * 1.35 + o;
+  for (let a = aMin; a <= aMax; a++) for (let b = -1; b <= bMax; b++) {
+    if ((((a + b) % 2) + 2) % 2) continue;                                                   // at these crossings '/' goes over
+    const s = ((2 * b + 1 - 2 * a) * c) / Math.SQRT2;
+    const cu = u0 + 2 * a * c + s * R2, cw = w0 + s * R2;
+    if (cu < u0 - L || cu > u1 + L || cw < w0 - L || cw > w1 + L) continue;
+    seg(u0 + 2 * a * c, w0, R2, R2, s - L, s + L);
+  }
+}
+function triskele(R) {               // three spiral arms from a shared centre
+  return [0, 1, 2].map((k) => Array.from({ length: 48 }, (_, i) => {
+    const th = (i / 47) * 2.5 * Math.PI, rr = R * (0.1 + 0.86 * (i / 47)), ph = (k * 2 * Math.PI) / 3;
+    return [rr * Math.cos(th + ph), rr * Math.sin(th + ph)];
+  }));
+}
+function ribbon(pts, hw) {
+  const q = [];
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const [a0, a1] = pts[i], [b0, b1] = pts[i + 1], l = Math.hypot(b0 - a0, b1 - a1) || 1;
+    const nx = (-(b1 - a1) / l) * hw, ny = ((b0 - a0) / l) * hw, ex = ((b0 - a0) / l) * hw * 0.35, ey = ((b1 - a1) / l) * hw * 0.35;
+    q.push([[a0 - ex + nx, a1 - ey + ny], [b0 + ex + nx, b1 + ey + ny], [b0 + ex - nx, b1 + ey - ny], [a0 - ex - nx, a1 - ey - ny]]);
+  }
+  return q;
+}
+
+// ---- 11. lattices: a 3D truss of beams, optionally with gaps and a caged core
+function lattice(v, r) {
+  const n = v.n, g = v.g, M = n * g + 1;
+  const on = (x) => x % g === 0;
+  const c0 = Math.floor(M * 0.34), c1 = Math.ceil(M * 0.66);
+  const isCore = (i, j, k) => v.core && i >= c0 && j >= c0 && k >= c0 && i < c1 && j < c1 && k < c1;
+  const gap = (a, b, c, d) => { let h = (a * 73856093) ^ (b * 19349663) ^ (c * 83492791) ^ (d * 2654435761) ^ (v.mix || 0); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+  const solid = (i, j, k) => {
+    if (i < 0 || j < 0 || k < 0 || i >= M || j >= M || k >= M) return false;
+    if (isCore(i, j, k)) return true;
+    const cnt = on(i) + on(j) + on(k);
+    if (cnt === 3) return true;
+    if (cnt < 2) return false;
+    if (!v.missing) return true;
+    const q = [i, j, k], ax = !on(i) ? 0 : !on(j) ? 1 : 2;
+    return gap(ax, Math.floor(q[ax] / g), q[(ax + 1) % 3], q[(ax + 2) % 3]) >= v.missing;
+  };
+  const sc = new Scene({ ordered: true });
+  if (v.backing) for (let ax = 0; ax < 3; ax++) sc.wall(ax, v.backing);
+  voxelFaces(sc, M, solid, (vx, ax, plane, blockers) => {
+    const cen = [vx[0] + 0.5, vx[1] + 0.5, vx[2] + 0.5]; cen[ax] = plane;
+    let base;
+    if (isCore(...vx)) base = col(v.coreRgb);
+    else if (v.nodeRgb && on(vx[0]) && on(vx[1]) && on(vx[2])) base = col(v.nodeRgb);
+    else base = ramp(v.ramp, v.radial ? Math.hypot(...cen) / (M * 1.6) : Math.min(M - cen[0], M - cen[1], M - cen[2]) / (M * 0.45));
+    return scale(base, [1, 0.7, 0.85][ax] * (1 - 0.05 * blockers));
+  });
+  return sc;
+}
+
+// ---- 12. portals: the corner breaks open onto a space behind the walls
+const FAR = 3800;
+function coneDir(sc, spread, rnd) {   // a random direction through the hole, around the corner axis
+  const axis = norm(mul(sc.eye, -1)), [, e1, e2] = basis(axis);
+  const a = rnd() * 2 * Math.PI, s = spread * Math.sqrt(rnd());
+  return norm(addv(axis, addv(mul(e1, Math.cos(a) * s), mul(e2, Math.sin(a) * s))));
+}
+const deep = (sc, dir, depth) => addv(sc.eye, mul(dir, len(sc.eye) * depth));   // depth > 1.2 lies behind the walls
+function bill(sc, c, rad, rgb, sides = 18, rot = 0, sx = 1) {                    // a flat shape facing the eye
+  const n = norm(sub(sc.eye, c)), [, e1, e2] = basis(n);
+  sc.add(Array.from({ length: sides }, (_, k) => { const a = rot + (k * 2 * Math.PI) / sides; return addv(c, addv(mul(e1, rad * sx * Math.cos(a)), mul(e2, rad * Math.sin(a)))); }),
+    null, { n, rgb, behind: true, cast: false });
+}
+function billPoly(sc, c, poly, rgb, rot = 0) {
+  const n = norm(sub(sc.eye, c)), [, e1, e2] = basis(n), cs = Math.cos(rot), sn = Math.sin(rot);
+  sc.add(poly.map(([x, y]) => addv(c, addv(mul(e1, x * cs - y * sn), mul(e2, x * sn + y * cs)))), null, { n, rgb, behind: true, cast: false });
+}
+function farBox(sc, colourAt, G = 16) {   // a far dome centred on the eye: smooth gradients, no box edges
+  const E = sc.eye, A = norm(mul(E, -1)), [, e1, e2] = basis(A), Rd = len(E) * 3.5, rings = Math.max(8, G), segs = Math.max(16, G * 3), tmax = 0.8;
+  const at = (th, ph) => addv(E, mul(addv(mul(A, Math.cos(th)), addv(mul(e1, Math.sin(th) * Math.cos(ph)), mul(e2, Math.sin(th) * Math.sin(ph)))), Rd));
+  for (let i = 0; i < rings; i++) for (let j = 0; j < segs; j++) {
+    const t0 = (tmax * i) / rings, t1 = (tmax * (i + 1)) / rings, p0 = (2 * Math.PI * j) / segs, p1 = (2 * Math.PI * (j + 1)) / segs;
+    const q = i === 0 ? [at(0, 0), at(t1, p0), at(t1, p1)] : [at(t0, p0), at(t1, p0), at(t1, p1), at(t0, p1)];
+    if (q.some((p) => p.some((x, k) => x > E[k] * 0.9))) continue;          // only what lies ahead of the eye
+    let n = newell(q); if (dot(n, sub(E, centroid(q))) < 0) n = mul(n, -1);
+    sc.add(q, null, { n, rgb: clampRgb(colourAt(norm(sub(centroid(q), E)))), behind: true, cast: false });
+  }
+}
+const UP = [0, 0, -1];
+const elev = (d) => dot(d, UP);
+function tube(sc, v, r, { sides = 24, rings = 26, step = 105, radius = 290, twist = 0, taper = 0, colourAt, endRgb, inset = 0 }) {
+  const A = norm(mul(sc.eye, -1)), [, e1, e2] = basis(A), ringPts = [];
+  for (let k = 0; k <= rings; k++) {
+    const c = mul(A, k * step - 60), rr = radius * (1 - (taper * k) / rings), rot = twist * k + Math.PI / sides;
+    ringPts.push(Array.from({ length: sides }, (_, j) => { const a = rot + (j * 2 * Math.PI) / sides; return addv(c, addv(mul(e1, rr * Math.cos(a)), mul(e2, rr * Math.sin(a)))); }));
+  }
+  for (let k = 0; k < rings; k++) for (let j = 0; j < sides; j++) {
+    const q = [ringPts[k][j], ringPts[k][(j + 1) % sides], ringPts[k + 1][(j + 1) % sides], ringPts[k + 1][j]];
+    const rgb = clampRgb(colourAt(k, j, rings));
+    for (const part of twist ? [[q[0], q[1], q[2]], [q[0], q[2], q[3]]] : [q]) {
+      const cq = centroid(part), axisPt = mul(A, dot(cq, A));
+      let n = newell(part); if (dot(n, sub(axisPt, cq)) < 0) n = mul(n, -1);
+      sc.add(part, null, { n, rgb, behind: true, cast: false });
+    }
+  }
+  if (endRgb) { const c = mul(A, rings * step - 60); bill(sc, c, radius * (1 - taper) * 1.02, endRgb, sides, Math.PI / sides); }
+  return ringPts;
+}
+const PORTAL_SCENES = {
+  sky(sc, v, r, sunset) {
+    const sky = sunset ? ['#ffd58a', '#ff9a6a', '#d0607a', '#6a4a9a', '#2a2a6a'] : ['#f4ead2', '#bfe0f2', '#86bce6', '#4f8fd8', '#2f62b0'];
+    farBox(sc, (d) => ramp(sky, (elev(d) - 0.2) / 0.72));
+    const sun = deep(sc, coneDir(sc, 0.12, r), 2.3);
+    bill(sc, sun, 150, mix(sky[1], '#fff6e0', 0.5), 28); bill(sc, sun, 95, mix(sky[0], '#ffffff', 0.6), 28); bill(sc, sun, 55, sunset ? '#fff0c8' : '#ffffff', 28);
+    for (let k = 0; k < 9; k++) {
+      const c = deep(sc, coneDir(sc, 0.32, r), 1.5 + r() * 0.8), s = 28 + r() * 40;
+      for (let q = 0; q < 5; q++) {
+        const off = [(r() - 0.5) * s * 3, (r() - 0.5) * s * 3, (r() - 0.5) * s];
+        const cc = addv(c, off);
+        bill(sc, addv(cc, [0, 0, s * 0.25]), s * (0.8 + r() * 0.5), sunset ? '#c87a8a' : '#c8d4e4', 16);
+        bill(sc, cc, s * (0.75 + r() * 0.5), sunset ? '#ffd8c0' : '#ffffff', 16);
+      }
+    }
+  },
+  sunset(sc, v, r) { PORTAL_SCENES.sky(sc, v, r, true); },
+  space(sc, v, r, galaxy) {
+    const bg = ['#1a1040', '#0b1030', '#05060f', '#020208'];
+    farBox(sc, (d) => ramp(bg, (elev(d) - 0.25) / 0.6));
+    for (let k = 0; k < 10; k++) bill(sc, deep(sc, coneDir(sc, 0.35, r), 2.35), 140 + r() * 260, mix(r() < 0.5 ? '#2a1a5a' : '#0f3a4a', '#05060f', 0.35 + r() * 0.3), 20);
+    for (let k = 0; k < 320; k++) {
+      const b = r(), c = b > 0.9 ? '#ffffff' : b > 0.6 ? '#cfd8ff' : b > 0.3 ? '#ffe9c0' : '#8a90b0';
+      bill(sc, deep(sc, coneDir(sc, 0.42, r), 2.25), 2 + r() * (b > 0.9 ? 7 : 4), c, 4, r());
+    }
+    if (galaxy) {
+      const ctr = deep(sc, coneDir(sc, 0.04, r), 2.1);
+      for (const [rad, c] of [[230, '#2a1a4a'], [150, '#4a2a6a'], [80, '#c88ad0'], [38, '#fff0d8']]) bill(sc, ctr, rad, c, 24);
+      for (let arm = 0; arm < 2; arm++) for (let i = 0; i < 170; i++) {
+        const t = i / 170, th = arm * Math.PI + t * 3.4 * Math.PI, rr = 30 + t * 330, jit = 22 * (r() - 0.5);
+        const n = norm(sub(sc.eye, ctr)), [, e1, e2] = basis(n);
+        const p = addv(ctr, addv(mul(e1, (rr + jit) * Math.cos(th)), mul(e2, (rr + jit) * Math.sin(th) * 0.55)));
+        bill(sc, p, 3 + r() * 6, mix('#fff0d0', '#7ab8ff', t), 5, r());
+      }
+    } else {
+      const pc = deep(sc, coneDir(sc, 0.08, r), 1.75), pr = 95 + r() * 40, pcol = ['#d8a35a', '#5a8ad8', '#c8604a', '#7ad0b0'][Math.floor(r() * 4)];
+      const ringN = norm(addv(norm(sub(sc.eye, pc)), [0.6, -0.3, 0.2])), [, f1, f2] = basis(ringN);
+      const ring = (rr) => Array.from({ length: 40 }, (_, j) => addv(pc, addv(mul(f1, rr * Math.cos((j * Math.PI) / 20)), mul(f2, rr * Math.sin((j * Math.PI) / 20)))));
+      const ri = ring(pr * 1.4), ro = ring(pr * 2.1);
+      for (let j = 0; j < 40; j++) { const q = [ri[j], ri[(j + 1) % 40], ro[(j + 1) % 40], ro[j]]; let nn = newell(q); if (dot(nn, sub(sc.eye, centroid(q))) < 0) nn = mul(nn, -1); sc.add(q, null, { n: nn, rgb: mix(pcol, '#f4ead8', 0.5 + 0.2 * (j % 2)), behind: true, cast: false }); }
+      sc.solid(sphereFaces(pc, pr, 14, 22), new Mat(pcol, { amb: 0.25, dif: 0.95 }), { inside: pc, behind: true, cast: false });
+      const mc = deep(sc, coneDir(sc, 0.25, r), 1.5);
+      sc.solid(sphereFaces(mc, 26, 8, 12), new Mat('#d8d4cc', { amb: 0.25, dif: 0.9 }), { inside: mc, behind: true, cast: false });
+    }
+  },
+  galaxy(sc, v, r) { PORTAL_SCENES.space(sc, v, r, true); },
+  tunnel(sc, v, r) {
+    farBox(sc, () => [8, 8, 12], 4);
+    const pal = v.tube || ['#f4e8d0', '#c8a878', '#6a4a2a', '#1a1008'];
+    tube(sc, v, r, { sides: 20, rings: 28, colourAt: (k, j, K) => scale(ramp(pal, k / K), k % 4 === 0 ? 1.35 : k % 2 ? 1 : 0.86), endRgb: '#fff6dc' });
+  },
+  wormhole(sc, v, r) {
+    farBox(sc, () => [6, 4, 14], 4);
+    tube(sc, v, r, { sides: 18, rings: 34, step: 90, twist: 0.13, taper: 0.55, colourAt: (k, j, K) => scale(ramp(['#ff3ab8', '#b43aff', '#3a6aff', '#3affd8', '#ffffff'], k / K), j % 2 ? 1 : 0.7), endRgb: '#ffffff' });
+  },
+  grid(sc, v, r) {
+    farBox(sc, () => [4, 4, 10], 4);
+    const pts = tube(sc, v, r, { sides: 4, rings: 26, step: 120, colourAt: (k) => scale([16, 14, 34], 1 - k / 40) });
+    const neon = v.neon || '#3affd8';
+    for (let k = 0; k < pts.length; k += 2) for (let j = 0; j < 4; j++) {     // rings of light
+      const a = pts[k][j], b = pts[k][(j + 1) % 4], c = centroid([a, b]), A = norm(mul(sc.eye, -1)), d = mul(A, 7);
+      sc.add([a, b, addv(b, d), addv(a, d)], null, { n: norm(sub(mul(A, dot(c, A)), c)), rgb: scale(neon, 1 - k / 40), behind: true, cast: false, layer: 1 });
+    }
+    for (let j = 0; j < 4; j++) for (const f of [0.25, 0.5, 0.75]) for (let k = 0; k + 1 < pts.length; k++) {   // rails
+      const a = lerp(pts[k][j], pts[k][(j + 1) % 4], f), b = lerp(pts[k + 1][j], pts[k + 1][(j + 1) % 4], f);
+      const side = norm(sub(pts[k][(j + 1) % 4], pts[k][j])), A = norm(mul(sc.eye, -1)), c = centroid([a, b]);
+      sc.add([addv(a, mul(side, -3)), addv(a, mul(side, 3)), addv(b, mul(side, 3)), addv(b, mul(side, -3))], null, { n: norm(sub(mul(A, dot(c, A)), c)), rgb: scale(v.neon2 || '#ff3ab8', 1 - k / 40), behind: true, cast: false, layer: 1 });
+    }
+  },
+  aquarium(sc, v, r) {
+    farBox(sc, (d) => ramp(['#0a2a4a', '#0f5a8a', '#2a9ac8', '#8ad8f0'], (elev(d) - 0.2) / 0.7));
+    const weed = ['#1f5a3a', '#2f7a3a', '#4a8a2a', '#6a9a3a'];
+    for (let k = 0; k < 12; k++) {
+      let p = addv(deep(sc, coneDir(sc, 0.32, r), 1.5 + r() * 0.9), [0, 0, 700]), sway = r() * 6;
+      const wcol = weed[Math.floor(r() * weed.length)], hw = 7 + r() * 8;
+      for (let s = 0; s < 14; s++) {
+        const q = addv(p, [Math.sin(sway + s * 0.6) * 18, Math.cos(sway + s * 0.5) * 18, -95]);
+        const side = norm(cross(norm(sub(sc.eye, p)), sub(q, p)));
+        const quad = [addv(p, mul(side, hw)), addv(q, mul(side, hw * 0.92)), addv(q, mul(side, -hw * 0.92)), addv(p, mul(side, -hw))];
+        let n = newell(quad); if (dot(n, sub(sc.eye, p)) < 0) n = mul(n, -1);
+        sc.add(quad, null, { n, rgb: scale(wcol, 0.8 + 0.25 * (s / 14)), behind: true, cast: false });
+        p = q;
+      }
+    }
+    for (let k = 0; k < 30; k++) {
+      const c = deep(sc, coneDir(sc, 0.32, r), 1.3 + r() * 0.9), s = 20 + r() * 30, flip = r() < 0.5 ? 1 : -1;
+      const colA = ['#ff8a3a', '#ffd23a', '#3a8aff', '#ff5a7a', '#f4f4f4'][Math.floor(r() * 5)], colB = mix(colA, '#ffffff', 0.4);
+      billPoly(sc, c, [[flip * s * 1.0, 0], [flip * s * 1.8, s * 0.55], [flip * s * 1.8, -s * 0.55]], scale(colA, 0.85));
+      bill(sc, c, s, colA, 14, 0, 1.7);
+      billPoly(sc, c, [[-flip * s * 0.4, s * 0.55], [-flip * s * 0.2, s * 0.9], [flip * s * 0.1, s * 0.5]], colB);
+      bill(sc, addv(c, [0, 0, 0]), s * 0.12, '#1a1a1a', 8);
+    }
+    for (let k = 0; k < 60; k++) { const c = deep(sc, coneDir(sc, 0.35, r), 1.3 + r()); const s = 3 + r() * 8; bill(sc, c, s, '#cfefff', 10); bill(sc, c, s * 0.45, '#ffffff', 8); }
+  },
+  canopy(sc, v, r) {
+    farBox(sc, (d) => ramp(['#e8f4e0', '#bfe0f2', '#86bce6', '#5a9ad8'], (elev(d) - 0.25) / 0.65));
+    for (let k = 0; k < 7; k++) {
+      const x = -400 - r() * 2400, y = -400 - r() * 2400, top = [x * 0.55 - 300, y * 0.55 - 300, -3200], bot = [x, y, 2600], rad = 60 + r() * 60;
+      sc.solid(prismFaces(bot, top, rad, 7), new Mat('#5a4030', { amb: 0.35, dif: 0.8 }), { inside: lerp(bot, top, 0.5), behind: true, cast: false });
+    }
+    const greens = ['#1f4a24', '#2f6a2a', '#4a8a34', '#7ab040', '#a8d060'];
+    for (let k = 0; k < 140; k++) { const c = deep(sc, coneDir(sc, 0.4, r), 1.3 + r() * 1.3); bill(sc, c, 25 + r() * 70, greens[Math.floor(r() * greens.length)], 9, r() * 6); }
+  },
+  gears(sc, v, r) {
+    farBox(sc, (d) => ramp(['#4a2e1a', '#2a1a10', '#140c06'], (elev(d) - 0.3) / 0.5), 8);
+    const metals = ['#d8a84a', '#c8803a', '#b8b8b0', '#e8c060'];
+    const gears = Array.from({ length: 20 }, (_, k) => ({ c: deep(sc, coneDir(sc, 0.3, r), 1.18 + k * 0.05), R: 70 + r() * 130, m: metals[Math.floor(r() * 4)], rot: r() * 6 }));
+    for (const g of gears.reverse()) {
+      const shade = Math.max(0.35, 1.25 - len(sub(g.c, sc.eye)) / (len(sc.eye) * 2.4)), teeth = Math.max(8, Math.round(g.R / 9));
+      for (let t = 0; t < teeth; t++) { const a = g.rot + (t * 2 * Math.PI) / teeth, w = (Math.PI / teeth) * g.R * 0.9; billPoly(sc, g.c, [[g.R * 0.92, -w / 2], [g.R * 1.14, -w * 0.36], [g.R * 1.14, w * 0.36], [g.R * 0.92, w / 2]], scale(g.m, shade * 0.85), a); }
+      bill(sc, g.c, g.R, scale(g.m, shade), 36, g.rot);
+      bill(sc, g.c, g.R * 0.78, scale(g.m, shade * 0.72), 36, g.rot);
+      for (let s = 0; s < 5; s++) { const a = g.rot + (s * 2 * Math.PI) / 5; billPoly(sc, g.c, [[g.R * 0.2, -g.R * 0.07], [g.R * 0.78, -g.R * 0.09], [g.R * 0.78, g.R * 0.09], [g.R * 0.2, g.R * 0.07]], scale(g.m, shade), a); }
+      bill(sc, g.c, g.R * 0.24, scale(g.m, shade * 1.1), 20, g.rot);
+      bill(sc, g.c, g.R * 0.08, [20, 14, 10], 12);
+    }
+  },
+  infinity(sc, v, r) {
+    farBox(sc, () => [6, 6, 8], 4);
+    const A = norm(mul(sc.eye, -1)), [, e1, e2] = basis(A), pal = v.tube || ['#ffd27a', '#ff6a8a', '#8a6aff', '#3ad0ff'];
+    for (let k = 18; k >= 0; k--) {
+      const c = mul(A, k * 120 + 40), h = 300, t = 11, col2 = scale(ramp(pal, k / 18), 1 - k / 26);
+      const sq = (s) => [[-s, -s], [s, -s], [s, s], [-s, s]].map(([x, y]) => addv(c, addv(mul(e1, x), mul(e2, y))));
+      const o = sq(h), i = sq(h - t);
+      for (let j = 0; j < 4; j++) sc.add([o[j], o[(j + 1) % 4], i[(j + 1) % 4], i[j]], null, { n: mul(A, -1), rgb: col2, behind: true, cast: false });
+      for (const p of o) bill(sc, p, 7, mix(col2, '#ffffff', 0.6), 8);
+    }
+  },
+};
+const HOLE_AMP = { round: 0, jagged: 0.08, cracked: 0.12 };
+function portal(v, r) {
+  const sc = new Scene({ light: [0.55, 0.45, 0.75] });
+  const R = v.radius;
+  sc.holes = [];
+  const framesToDraw = [];
+  for (let ax = 0; ax < 3; ax++) {
+    const [u, w] = others(ax);
+    let bd;
+    if (v.shape === 'square') { bd = []; for (let k = 0; k <= 6; k++) bd.push([R, (R * k) / 6]); for (let k = 5; k >= 0; k--) bd.push([(R * k) / 6, R]); }
+    else {
+      const ph = [r() * 6.3, r() * 6.3, r() * 6.3], fr = [3 + Math.floor(r() * 3), 7 + Math.floor(r() * 4), 15 + Math.floor(r() * 6)], amp = HOLE_AMP[v.shape] || 0;
+      bd = [];
+      for (let k = 0; k <= 48; k++) {
+        const th = ((k / 48) * Math.PI) / 2, env = Math.sin(2 * th);
+        let nz = 0.55 * Math.sin(th * 2 * fr[0] + ph[0]) + 0.3 * Math.sin(th * 2 * fr[1] + ph[1]) + 0.15 * Math.sin(th * 2 * fr[2] + ph[2]);
+        if (v.shape === 'cracked') nz += (k % 3 === 1 ? -0.9 : 0.3) * (0.5 + 0.5 * Math.sin(th * 23 + ph[0]));
+        const rr = R * (1 + amp * nz * env);
+        bd.push([rr * Math.cos(th), rr * Math.sin(th)]);
+      }
+    }
+    const to3 = ([a, b], d = 0) => P(ax, d, u, a, w, b);
+    sc.holes.push([to3([0, 0]), ...bd.map((q) => to3(q))]);
+    framesToDraw.push([ax, bd, to3]);
+  }
+  if (v.shape === 'square' && !v.frame) v = { ...v, frame: 'stone' };
+  PORTAL_SCENES[v.scene](sc, v, r);
+  // the hole's edge, drawn on the wall in front of everything behind it
+  for (const [ax, bd, to3] of framesToDraw) {
+    const n = AXV[ax], lift = 0.3;
+    const fw = v.frame === 'broken' ? R * 0.035 : v.frame ? R * 0.085 : 0;
+    if (!fw) continue;
+    const outer = v.shape === 'square'
+      ? bd.map(([a, b]) => [a >= R - 1e-6 ? a + fw : a, b >= R - 1e-6 ? b + fw : b])
+      : bd.map(([a, b]) => { const l = Math.hypot(a, b); return [(a * (l + fw)) / l, (b * (l + fw)) / l]; });
+    const ring = { gold: '#c99a3c', stone: '#b8b0a0', neon: '#3affd8', broken: '#f2efe9', wood: '#7a5034' }[v.frame];
+    const m = v.frame === 'gold' ? metal(ring) : v.frame === 'neon' ? new Mat(ring, { amb: 1.1, dif: 0 }) : matte(ring);
+    for (let k = 0; k + 1 < bd.length; k++) sc.add([to3(bd[k], lift), to3(bd[k + 1], lift), to3(outer[k + 1], lift), to3(outer[k], lift)], m, { n, front: true, cast: false });
+    if (v.frame === 'broken') {
+      for (let k = 0; k + 1 < bd.length; k++) sc.add([to3(bd[k], lift + 0.1), to3(bd[k + 1], lift + 0.1), to3(lerp([0, 0, 0], [...bd[k + 1], 0], 1.012).slice(0, 2), lift + 0.1), to3(lerp([0, 0, 0], [...bd[k], 0], 1.012).slice(0, 2), lift + 0.1)], matte('#7a7068'), { n, front: true, cast: false, layer: 1 });
+      for (let c = 0; c < 7; c++) {
+        const k = 2 + Math.floor(r() * (bd.length - 4)), [a, b] = bd[k], l = Math.hypot(a, b), ext = 1.06 + r() * 0.16, wob = (r() - 0.5) * 0.2;
+        const tip = [(a / l) * l * ext + wob * l * 0.3 * (-b / l), (b / l) * l * ext + wob * l * 0.3 * (a / l)], side = [(-b / l) * 1.6, (a / l) * 1.6];
+        sc.add([to3([a + side[0], b + side[1]], lift + 0.2), to3(tip, lift + 0.2), to3([a - side[0], b - side[1]], lift + 0.2)], matte('#8a8078'), { n, front: true, cast: false, layer: 2 });
+      }
+    } else if (v.frame === 'gold' || v.frame === 'stone') {
+      for (let k = 2; k + 2 < bd.length; k += 4) { const mid = lerp([...bd[k], 0], [...outer[k], 0], 0.5); sc.add(diamond(mid[0], mid[1], fw * 0.3).map((q) => to3(q, lift + 0.2)), matte(v.frame === 'gold' ? '#1f4fa3' : '#6a6458'), { n, front: true, cast: false, layer: 1 }); }
+    }
+  }
+  return sc;
+}
+
+// ------------------------------------------------------ palettes for remixes ---
+const POOL = [
+  ['Basalt', '#b4b4ba', '#3a3a42', '#6e6e78', ['#d8a830', '#c4553a', '#e8e4dc', '#2f6b65']],
+  ['Coral', '#ffd0bf', '#b8584a', '#e88d78', ['#2f6b6b', '#fff1e0', '#f2c14e', '#6a2a3a']],
+  ['Jade', '#cfe8d6', '#2f6b4a', '#7fb594', ['#e8d4a0', '#b8492c', '#1a3a2a', '#f4f0e4']],
+  ['Indigo', '#c8d0ec', '#1e2a5a', '#5a6ab0', ['#f2c230', '#e8e4dc', '#c42a4a', '#6ac0d8']],
+  ['Saffron', '#fbe3a8', '#a8641a', '#e8a840', ['#7a1a22', '#1f4fa3', '#fff4dc', '#2f6b4a']],
+  ['Rose', '#fbe0e4', '#a84a62', '#e8a0b0', ['#5a8a74', '#f4e8d0', '#7a2a4a', '#d8b46a']],
+  ['Moss', '#dfe8c4', '#4a5a2a', '#94a868', ['#c4633a', '#f2ead6', '#2a3a2a', '#d9a441']],
+  ['Ember', '#ffd9a8', '#7a1a10', '#e86a2a', ['#2a1a12', '#ffe8a0', '#b8302a', '#4a2a5a']],
+  ['Glacier', '#f4fbff', '#3a6a9a', '#a8d0e8', ['#1a3a6a', '#ffffff', '#6ac0d8', '#c8b8e8']],
+  ['Obsidian', '#5a5a66', '#121218', '#2e2e38', ['#d8a830', '#c8302a', '#e8e4dc', '#4ad0c8']],
+  ['Ivory', '#fbf6ea', '#b8aa90', '#e0d6c2', ['#2a2a2a', '#b8492c', '#2f4a5c', '#c99a3c']],
+  ['Copper', '#f6c8a0', '#7a3a1a', '#c87a4a', ['#2f6b65', '#f4e0c8', '#3a2a20', '#8ad0c0']],
+  ['Verdigris', '#c8ece0', '#2a5a52', '#5aa898', ['#b87a3a', '#f0e8d8', '#1a2a28', '#d8a830']],
+  ['Plum', '#e8d0ec', '#4a1a52', '#9a5aa8', ['#e8bd5a', '#f4ecf4', '#2a0a2a', '#6ac0a8']],
+  ['Teal', '#c8eef0', '#0f4a52', '#3a9aa4', ['#f2a03a', '#f4f0e8', '#c43a4a', '#0a2a30']],
+  ['Sienna', '#f6dcc0', '#8a3a1a', '#cc7a4a', ['#2f4a5c', '#f4ead8', '#4a2a1a', '#e8b84a']],
+  ['Lilac', '#f0e8fa', '#6a4a9a', '#b8a0dc', ['#f2c8d8', '#3a2a5a', '#ffffff', '#8ad0b0']],
+  ['Midnight', '#5a6a9a', '#0e1430', '#2a3a6a', ['#e8c45a', '#c8d8f0', '#8a3aa8', '#3ad0e0']],
+  ['Sunrise', '#ffe9b8', '#c4583a', '#ff9a6a', ['#6a3a8a', '#fff6e0', '#3a6ab8', '#f2c230']],
+  ['Mint', '#e4f8ee', '#3a8a6a', '#9adcbc', ['#f2a0b8', '#ffffff', '#2a4a5a', '#e8c45a']],
+  ['Charcoal', '#c8c8cc', '#1e1e22', '#5a5a62', ['#e8413a', '#f2d23a', '#3a8ae8', '#ffffff']],
+  ['Sand', '#f4e4c4', '#a07a4a', '#d4b48a', ['#3a6a8a', '#fff8e8', '#8a4a2a', '#5a7a4a']],
+  ['Peacock', '#c8f0e8', '#0a3a4a', '#1a8a8a', ['#2a4ab8', '#e8c45a', '#6a1a5a', '#f4f0e4']],
+  ['Candy', '#fff0f6', '#c84a8a', '#ffb3d1', ['#6ac7ff', '#f6e64a', '#5ae0b0', '#ffffff']],
+].map(([name, l, d, m, acc]) => ({ name, l, d, m, acc, ramp: [mix(l, '#ffffff', 0.35), l, m, d, mix(d, '#000000', 0.45)].map((c) => clampRgb(col(c))) }));
+const pick = (arr, k) => arr[((k % arr.length) + arr.length) % arr.length];
+const CELTIC = [
+  { name: 'Granite', ground: '#4a4e4a', rib: '#c9c4b8', out: '#2a2c2a', det: '#8a8a80', frame: '#6a6e68', metal: '#a8a8a0', cord: '#d8d2c4', c1: '#2f4a5c' },
+  { name: 'Illuminated', ground: '#1f3a8a', rib: '#e0b04a', out: '#1a1410', det: '#c0302a', frame: '#c0302a', metal: '#e0b04a', cord: '#e0b04a', c1: '#1f7a5a' },
+  { name: 'Bronze', ground: '#3a2414', rib: '#c08a4a', out: '#1a0e06', det: '#6a4220', frame: '#5a3a1e', metal: '#c08a4a', cord: '#d8a868', c1: '#2f6b5a' },
+  { name: 'Shamrock', ground: '#1f5a3a', rib: '#efe6c8', out: '#0e2a1a', det: '#7ab87a', frame: '#e8dfc4', metal: '#c9a043', cord: '#1f5a3a', c1: '#c9a043' },
+  { name: 'Jet', ground: '#16161a', rib: '#d8dce4', out: '#000000', det: '#8a90a0', frame: '#2a2a30', metal: '#d8dce4', cord: '#d8dce4', c1: '#7a1a2a' },
+  { name: 'Peat', ground: '#3a2a1e', rib: '#d8a840', out: '#1a120a', det: '#8a5a20', frame: '#6a4a2a', metal: '#d8a840', cord: '#e8c870', c1: '#4a6a3a' },
+  { name: 'Heather', ground: '#4a2a5a', rib: '#e8d8f0', out: '#24102e', det: '#b08ad0', frame: '#6a4a7a', metal: '#c8b8e0', cord: '#e8d8f0', c1: '#c9a043' },
+  { name: 'Sea Glass', ground: '#0f4a52', rib: '#c8f0e8', out: '#06262a', det: '#5ab0b0', frame: '#e8f4f0', metal: '#a8d8d0', cord: '#0f4a52', c1: '#e0b04a' },
+  { name: 'Vellum', ground: '#efe4c8', rib: '#a8321e', out: '#3a2414', det: '#e0b04a', frame: '#2a4a8a', metal: '#e0b04a', cord: '#efe4c8', c1: '#1f7a5a' },
+  { name: 'Slate', ground: '#2f3a44', rib: '#9ab0c0', out: '#141a20', det: '#d8e4ec', frame: '#4a5a66', metal: '#b8c4cc', cord: '#9ab0c0', c1: '#c0302a' },
+];
+const GEMS = [['Ruby', '#b3122f'], ['Sapphire', '#1a3aa8'], ['Emerald', '#0a8a4a'], ['Amethyst', '#7a2ab4'], ['Citrine', '#f2b01a'], ['Topaz', '#e8a03a'], ['Diamond', '#d8e4f0'], ['Aquamarine', '#4ab8d0'], ['Garnet', '#7a1020'], ['Peridot', '#8ac83a']];
+const METALS = [['Gilded', '#c99a3c'], ['Silver', '#c8ccd4'], ['Rose-gold', '#e0a088'], ['Bronze', '#a8743a'], ['Gunmetal', '#5a5e68'], ['Platinum', '#e4e6ea']];
+const MORE = {
+  cubes(k) {
+    const P = pick(POOL, k * 7 + 3), pat = pick(['bands', 'checker', 'frames', 'pips', 'tiles', 'diagonal', 'bauhaus', 'rings', 'harlequin'], k);
+    const noun = { bands: 'Stripe', checker: 'Check', frames: 'Squares', pips: 'Dice', tiles: 'Mosaic', diagonal: 'Chevron', bauhaus: 'Bauhaus', rings: 'Target', harlequin: 'Harlequin' }[pat];
+    return { name: `${P.name} ${noun}`, blurb: `A painted cube: ${noun.toLowerCase()} pattern in ${P.name.toLowerCase()} tones.`, pattern: pat, tones: [P.l, P.d, P.m], colors: P.acc, grout: P.l, gloss: k % 3 === 0 ? 0.25 : 0 };
+  },
+  mazes(k) {
+    const P = pick(POOL, k * 5 + 1), n = 4 + (k % 11), floor = k % 3 === 1 ? P.acc[0] : null, cap = k % 5 === 2 ? P.acc[3] : null;
+    return { name: `${P.name} ${pick(['Labyrinth', 'Warren', 'Meander'], k + Math.floor(k / 24))}`, blurb: `A ${n} × ${n} maze in ${P.name.toLowerCase()} tones${floor ? ', with coloured channels' : ''}${cap ? ' and capped walls' : ''}.`, n, tones: [P.l, P.d, P.m], floor, cap };
+  },
+  steps(k) {
+    const P = pick(POOL, k * 11 + 2), n = 3 + (k % 7), motif = pick(['dot', 'diamond', 'cross', 'star', 'none'], k);
+    return { name: `${P.name} ${pick(['Steps', 'Ziggurat', 'Blocks', 'Terraces'], k + Math.floor(k / 24))}`, blurb: `${n} tiers of bevelled blocks in ${P.name.toLowerCase()} tones${motif === 'none' ? '' : `, each face set with a ${motif}`}.`, n, bevel: 0.1 + (k % 3) * 0.02, motif, tones: [P.l, P.d, P.m], edge: P.acc[3], inlay: [P.acc[0], P.acc[2], P.acc[1]], layers: k % 4 === 1 ? P.acc[1] : null };
+  },
+  blooms(k) {
+    const P = pick(POOL, k * 13 + 5), g = 6 + (k % 10);
+    return { name: `${P.name} ${pick(['Bloom', 'Growth', 'Drift', 'Coral'], k + Math.floor(k / 24))}`, blurb: `Voxels growing ${g} deep out of the corner, ${P.name.toLowerCase()} at the walls to bright at the tips.`, g, fill: 0.09 + (k % 5) * 0.015, bias: 1.3 + (k % 4) * 0.25, youth: 1.2 + (k % 6) * 0.35, ramp: k % 2 ? P.ramp.slice().reverse() : [P.d, P.m, P.l, P.acc[0]] };
+  },
+  fractals(k) {
+    const P = pick(POOL, k * 13 + 4), mask = pick(['menger', 'mosely', 'vicsek', 'checker', 'frame'], k), level = k % 3 === 0 ? 3 : 2;
+    const dense = mask === 'menger' || mask === 'frame';
+    const noun = { menger: 'Sponge', mosely: 'Snowflake', vicsek: 'Cross', checker: 'Chequer', frame: 'Cage' }[mask];
+    return { name: `${P.name} ${noun}`, blurb: `A level-${level} ${noun.toLowerCase()} fractal in ${P.name.toLowerCase()}, deepening into the tunnels.`, mask, level, ramp: P.ramp, backing: dense ? mix(P.d, '#000000', 0.6).map(Math.round) : null, radial: !dense, print: dense ? 'square' : 'contour' };
+  },
+  orbs(k) {
+    const P = pick(POOL, k * 19 + 6), n = 2 + (k % 6), finish = pick(['gloss', 'matte', 'chrome', 'gloss', 'disco'], k);
+    return { name: `${P.name} ${pick(['Marbles', 'Pearls', 'Beads', 'Baubles'], k + Math.floor(k / 24))}`, blurb: `${[0, 0, 4, 10, 20, 35, 56, 84][n]} ${finish === 'chrome' ? 'mirror' : finish === 'disco' ? 'disco' : finish} balls stacked into the corner, in ${P.name.toLowerCase()}.`, n, finish, ...(k % 2 ? { colors: [P.l, P.m, ...P.acc] } : { ramp: [P.d, P.m, P.l] }) };
+  },
+  frames(k) {
+    const P = pick(POOL, k * 7 + 8), n = 3 + (k % 10), backing = k % 4 === 1 ? mix(P.d, '#000000', 0.7).map(Math.round) : null;
+    return { name: `${P.name} ${pick(['Frames', 'Corridor', 'Recursion', 'Gallery'], k + Math.floor(k / 24))}`, blurb: `${n} cube outlines receding into the corner, ${P.name.toLowerCase()} to ${P.acc[0] ? 'accent' : 'dark'}.`, n, thick: Math.max(5, 16 - n), ramp: [P.l, P.m, P.d, P.acc[0]], metallic: k % 2 === 0, balls: k % 3 === 0 ? P.acc[1] : null, backing, print: backing ? 'square' : 'contour' };
+  },
+  tiles(k) {
+    const P = pick(POOL, k * 5 + 9), pattern = pick(['star', 'lattice', 'pinwheel', 'rosette', 'chevron'], k), lvl = k % 4;
+    const pal = { joint: mix(P.d, '#000000', 0.3).map(Math.round), ground: P.l, c1: P.acc[0], c2: P.acc[1], c3: P.l, c4: P.acc[2], c5: P.acc[3], frame: P.d, metal: '#c99a3c' };
+    const noun = { star: 'Star', lattice: 'Lattice', pinwheel: 'Pinwheel', rosette: 'Rosette', chevron: 'Chevron' }[pattern];
+    return { name: `${P.name} ${noun} ${pick(['Tile', 'Court', 'Riad', 'Patio'], k + Math.floor(k / 24))}`, blurb: `${noun} tiles in ${P.name.toLowerCase()} glaze, ${3 + (k % 4)} per row${lvl >= 2 ? ', set in gilded coffers' : ''}.`, pattern, tiles: 3 + (k % 4), chamfer: lvl >= 2 ? 24 : 0, frame: lvl >= 1 ? 18 : 0, coffer: lvl >= 2 ? 14 : 0, pal, inlay: lvl >= 2, studs: lvl === 3 ? 7 : 0 };
+  },
+  crystals(k) {
+    const P = pick(POOL, k * 11 + 7), count = 3 + (k % 16), multi = k % 5 === 4 ? P.acc : null;
+    return { name: `${P.name} ${pick(['Cluster', 'Spray', 'Geode', 'Druse', 'Spire'], k + Math.floor(k / 24))}`, blurb: `${count} ${P.name.toLowerCase()} crystal points growing out of the walls${k % 3 === 2 ? ' from a rock matrix' : ''}.`, count, size: 265 - count * 5, base: mix(P.d, '#000000', 0.2).map(Math.round), tip: mix(P.l, '#ffffff', 0.3).map(Math.round), multi, matrix: k % 3 === 2 ? 8 + (k % 8) : 0, rock: mix(P.d, '#5a5458', 0.6).map(Math.round), seed: 20 + k };
+  },
+  reliquaries(k) {
+    const [gn, gc] = pick(GEMS, k * 3 + 1), [mn, mc] = pick(METALS, k), lv = k % 5, lin = pick(Object.values(VELVETS), k * 7 + 2);
+    return { name: `${gn} ${pick(['Reliquary', 'Shrine', 'Vault', 'Sanctum', 'Casket'], k + Math.floor(k / 10))}`, blurb: `A ${mn.toLowerCase()} cage on damask, holding ${gn === 'Amethyst' || gn === 'Emerald' || gn === 'Aquamarine' ? 'an' : 'a'} ${gn.toLowerCase()}${lv >= 2 ? ' behind pearl-strung rods' : ''}${lv >= 3 ? ' and a second inner cage' : ''}.`,
+      metal: mc, gem: gc, gemR: 56 + lv * 5, lining: lin, beam: 18 + (lv >= 3 ? 2 : 0), node: 28 + lv, rod: 6 + lv * 0.4, pearls: Math.min(4, lv), finial: 11 + lv, beads: lv >= 2, inner: lv >= 3 ? pick(METALS, k + 2)[1] : null, wallPearls: lv >= 4 };
+  },
+  celtic(k) {
+    const P = pick(CELTIC, k), d = Math.floor(k / CELTIC.length) % 5, cells = [3, 4, 5, 6, 8][d], double = d >= 2 || k % 3 === 0, ch = d >= 1 ? 24 : 0;
+    return { name: `${P.name} ${['Knot', 'Plait', 'Weave', 'Interlace', 'Knotwork'][d]}`, blurb: `${P.name} knotwork: woven plait panels, ${cells} strands deep${double ? ' in double-strand ribbon' : ''}, with a cord-twist frame${ch ? ' and a triple spiral where the edges meet' : ''}.`,
+      celtic: true, cells, frac: 0.56, double, tiles: 1, pattern: 'star', chamfer: ch, frame: 22, coffer: d >= 1 ? 12 : 6, pal: P, studs: d >= 3 ? 9 : d >= 1 ? 5 : 0 };
+  },
+  portals(k) {
+    const scenes = ['sky', 'sunset', 'space', 'tunnel', 'galaxy', 'wormhole', 'grid', 'aquarium', 'canopy', 'infinity', 'gears'];
+    const scene = pick(scenes, k), shape = pick(['round', 'jagged', 'square', 'cracked'], k >= 44 ? k : Math.floor(k / scenes.length)), frame = k >= 44 ? pick(['gold', 'stone', 'neon', 'wood'], k) : shape === 'jagged' || shape === 'cracked' ? 'broken' : pick([null, 'stone', null, 'gold'], k);
+    const sn = { sky: 'Sky', sunset: 'Sunset', space: 'Starfield', tunnel: 'Tunnel', galaxy: 'Galaxy', wormhole: 'Wormhole', grid: 'Neon Grid', aquarium: 'Aquarium', canopy: 'Canopy', infinity: 'Infinity', gears: 'Clockwork' }[scene];
+    const hn = { round: 'Oculus', jagged: 'Breach', square: 'Hatch', cracked: 'Rupture' }[shape];
+    const fn = { gold: 'Gilded ', stone: 'Stone ', neon: 'Neon ', wood: 'Timber ' }[frame] || '';
+    const what = { sky: 'a summer sky with drifting clouds', sunset: 'a sunset sky', space: 'deep space: stars, a ringed planet and its moon', tunnel: 'a long lit tunnel', galaxy: 'a spiral galaxy', wormhole: 'a twisting neon wormhole', grid: 'a neon grid tunnel', aquarium: 'an aquarium full of fish and bubbles', canopy: 'a forest canopy seen from below', infinity: 'an infinity mirror of glowing frames', gears: 'the clockwork behind the wall' }[scene];
+    return { name: `${fn}${sn} ${hn}`.replace('Neon Neon', 'Neon'), blurb: `The corner ${shape === 'square' ? 'opens through a square hatch' : shape === 'round' ? 'opens in a round oculus' : 'is broken open'} onto ${what}.`, scene, shape, frame, radius: 235 + (k % 5) * 12, tube: k % 2 ? null : undefined };
+  },
+  lattices(k) {
+    const P = pick(POOL, k * 5 + 1), n = 2 + (k % 7), g = n >= 6 ? 3 + (k % 2) : pick([3, 4, 3, 5, 2], k), missing = pick([0, 0, 0.16, 0.3], k), core = k % 3 === 2;
+    return { name: `${P.name} ${pick(['Truss', 'Lattice', 'Scaffold', 'Jungle Gym'], k + Math.floor(k / 24))}`, blurb: `A ${n} × ${n} × ${n} truss in ${P.name.toLowerCase()}${missing ? ', with beams missing at random' : ''}${core ? ', caging a solid core' : ''}.`, n, g, missing, core, coreRgb: P.acc[0], nodeRgb: k % 2 ? P.acc[2] : null, ramp: P.ramp, radial: k % 2 === 1, backing: k % 5 === 4 ? mix(P.d, '#000000', 0.7).map(Math.round) : null, mix: k * 7919, print: k % 5 === 4 ? 'square' : 'contour' };
+  },
+};
+
 // ============================================================= catalog ====
 const VELVETS = {
   crimson: { velvet: '#4d0d1c', motif: '#6e1629', motif2: '#7d1d31', dots: '#b68d3a', shadow: '#12020a' },
@@ -1331,7 +1784,7 @@ const FAMILIES = [
     { name: 'Checkmate', blurb: 'A 4 × 4 checkerboard on every face.', pattern: 'checker', tones: ['#f4f2ee', '#b2b0ac', '#d6d4d0'], colors: ['#22201e'] },
     { name: 'Nesting Squares', blurb: 'Concentric squares stepping in on each face, like a Josef Albers study.', pattern: 'frames', tones: ['#f2c14e', '#c8541a', '#e8874a'], colors: ['#7a2e14'] },
     { name: 'Dice Corner', blurb: 'A giant die showing four, five and six.', pattern: 'pips', tones: ['#f6f4ef', '#b9b6b0', '#dcd9d3'], colors: ['#1e1d1b', '#f6f4ef', '#c42a2a'] },
-    { name: 'Mosaic Cube', blurb: 'Nine glazed tiles per face in terracotta, sage, mustard and teal, set in cream grout.', pattern: 'tiles', tones: ['#efe7d6', '#efe7d6', '#efe7d6'], grout: '#e6dcc8', colors: ['#c4633a', '#7e8a78', '#d9a441', '#2f5a6a', '#b4532e'], gloss: 0.25 },
+    { name: 'Mosaic Cube', blurb: 'Sixteen glazed tiles per face in terracotta, sage, mustard and teal, set in cream grout.', pattern: 'tiles', tones: ['#efe7d6', '#efe7d6', '#efe7d6'], grout: '#e6dcc8', colors: ['#c4633a', '#7e8a78', '#d9a441', '#2f5a6a', '#b4532e'], gloss: 0.25 },
     { name: 'Hazard Stripe', blurb: 'Diagonal warning stripes in black and yellow.', pattern: 'diagonal', tones: ['#f4c430', '#b88f1a', '#dcae26'], colors: ['#1a1a18'] },
     { name: 'Bauhaus Block', blurb: 'Circle, triangle and square in primary colours: one per face.', pattern: 'bauhaus', tones: ['#f2ede0', '#b5afa2', '#d8d2c4'], colors: ['#d8342a', '#f2c230', '#2456a8', '#1c1b19'] },
     { name: 'Op-Art Target', blurb: 'Ten concentric rings per face, black on white.', pattern: 'rings', tones: ['#f6f6f4', '#b6b6b4', '#dadad8'], colors: ['#141414'] },
@@ -1447,19 +1900,50 @@ const FAMILIES = [
   ] },
 ];
 
+FAMILIES.push(
+  { id: 'lattices', label: 'Lattices', build: lattice, print: 'contour', variants: [] },
+  { id: 'celtic', label: 'Celtic knots', build: tiledCube, print: 'square', variants: [] },
+  { id: 'portals', label: 'Portals', build: portal, print: 'hole', variants: [] },
+);
 const PRINT = {
   square: 'Square stickers: cut on the edge.',
   contour: 'Clear background: print on clear vinyl, or contour-cut around the shape.',
+  hole: 'Shaped like the hole: cut along its outline, or print on clear vinyl.',
 };
+const GRAPHIC_ORDER = ['plain', 'bands', 'checker', 'frames', 'pips', 'tiles', 'diagonal', 'bauhaus', 'rings', 'harlequin'];
+const SCENE_RANK = { sky: 0.15, sunset: 0.2, tunnel: 0.35, space: 0.45, infinity: 0.45, grid: 0.5, wormhole: 0.55, galaxy: 0.6, aquarium: 0.65, canopy: 0.7, gears: 0.85 };
+// per family: how many sets, where its ornament range starts and spans, and what makes a variant more intricate
+const META = {
+  cubes: { count: 35, base: 0, span: 2.6, cx: (v) => GRAPHIC_ORDER.indexOf(v.pattern) / 9 },
+  mazes: { count: 35, base: 1.0, span: 3.6, cx: (v) => (v.n - 4) / 10 + (v.cap || v.floor ? 0.08 : 0) },
+  steps: { count: 35, base: 1.2, span: 3.2, cx: (v) => ((v.n - 3) / 6) * 0.8 + ({ none: 0, dot: 0.05, cross: 0.1, diamond: 0.12, star: 0.2 }[v.motif] || 0) },
+  blooms: { count: 35, base: 1.8, span: 3.2, cx: (v) => (v.g - 6) / 9 },
+  lattices: { count: 40, base: 2.2, span: 3.6, cx: (v) => Math.min(1, (v.n * v.g) / 30) * 0.7 + v.missing * 0.6 + (v.core ? 0.12 : 0) },
+  fractals: { count: 35, base: 2.6, span: 3.4, cx: (v) => (v.level - 2) * 0.7 + ({ vicsek: 0, checker: 0.08, frame: 0.12, menger: 0.16, mosely: 0.22 }[v.mask] || 0) },
+  orbs: { count: 35, base: 2.6, span: 3.2, cx: (v) => ((v.n - 2) / 5) * 0.8 + ({ matte: 0, gloss: 0.05, chrome: 0.15, disco: 0.2 }[v.finish] || 0) },
+  frames: { count: 35, base: 2.9, span: 3.4, cx: (v) => ((v.n - 3) / 9) * 0.8 + (v.balls ? 0.1 : 0) + (v.backing ? 0.05 : 0) },
+  tiles: { count: 35, base: 3.3, span: 3.6, cx: (v) => ((v.tiles - 3) / 3) * 0.45 + (v.chamfer ? 0.2 : 0) + (v.coffer ? 0.15 : 0) + (v.studs ? 0.1 : 0) },
+  crystals: { count: 35, base: 3.6, span: 3.6, cx: (v) => (v.count / 20) * 0.8 + (v.matrix ? 0.15 : 0) + (v.multi ? 0.05 : 0) },
+  celtic: { count: 50, base: 4.0, span: 4.4, cx: (v) => ((v.cells - 3) / 5) * 0.6 + (v.double ? 0.15 : 0) + (v.chamfer ? 0.15 : 0) + (v.studs ? 0.08 : 0) },
+  portals: { count: 60, base: 4.2, span: 4.6, cx: (v) => SCENE_RANK[v.scene] + ({ round: 0, square: 0.03, jagged: 0.08, cracked: 0.12 }[v.shape] || 0) + (v.frame && v.frame !== 'broken' ? 0.15 : v.frame ? 0.08 : 0) },
+  reliquaries: { count: 35, base: 5.2, span: 4, cx: (v) => ((v.pearls || 0) / 4) * 0.35 + (v.inner ? 0.2 : 0) + (v.wallPearls ? 0.2 : 0) + (v.beads ? 0.1 : 0) + (v.gemR / 80) * 0.15 },
+};
+const ROMAN = ['', '', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
 
-// The 100 sets: the original maze first, then everything else by rising ornament.
+// All sets: the original maze first, then everything else by measured intricacy.
 const CATALOG = (() => {
-  const all = [];
-  FAMILIES.forEach((fam, fi) => fam.variants.forEach((v, vi) => {
-    all.push({ fam, fi, v, vi, score: fam.base + vi * fam.step + (v.original ? -100 : 0) });
-  }));
+  const all = [], names = new Set();
+  const uniq = (nm) => { let n = nm, k = 2; while (names.has(n)) { n = `${nm} ${ROMAN[k] || k}`; k++; } names.add(n); return n; };
+  FAMILIES.forEach((fam, fi) => {
+    const m = META[fam.id], list = fam.variants.slice();
+    for (let k = 0; list.length < m.count; k++) list.push(MORE[fam.id](k));
+    list.forEach((v, vi) => {
+      v.name = uniq(v.name);
+      all.push({ fam, fi, v, vi, score: v.original ? -1 : m.base + m.span * Math.max(0, Math.min(1.2, m.cx(v))) + ((vi * 0.618034 + fi * 0.37) % 1) * 0.45 });
+    });
+  });
   all.sort((a, b) => a.score - b.score);
-  const maxScore = Math.max(...all.map((e) => e.score));
+  const sc = all.filter((e) => !e.v.original).map((e) => e.score), lo = Math.min(...sc), hi = Math.max(...sc);
   return all.map((e, i) => ({
     index: i,
     num: String(i + 1).padStart(3, '0'),
@@ -1467,10 +1951,10 @@ const CATALOG = (() => {
     blurb: e.v.blurb,
     family: e.fam.id,
     familyLabel: e.fam.label,
-    ornament: e.v.original ? 4 : Math.max(1, Math.min(10, Math.round(1 + (9 * Math.max(0, e.score)) / maxScore))),
+    ornament: e.v.original ? 4 : Math.max(1, Math.min(10, Math.round(1 + (9 * (e.score - lo)) / (hi - lo)))),
     print: PRINT[e.v.print || e.fam.print],
     original: !!e.v.original,
-    slug: e.v.name.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+    slug: e.v.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
     seed: 1000 + e.fi * 37 + e.vi * 101,
     _fam: e.fam, _v: e.v,
   }));
@@ -2026,7 +2510,8 @@ for (const id of ['sets', 'fit', 'export']) {
 }
 
 // -------------------------------------------------------------- set browser ---
-let current = -1, filter = 'all', token = 0;
+let current = -1, filter = 'all', token = 0, query = '';
+const matches = (e) => (filter === 'all' || e.family === filter) && (!query || `${e.num} ${e.title} ${e.familyLabel}`.toLowerCase().includes(query));
 const cache = new Map();                    // key -> { built, svgs }
 const ornHtml = (n) => Array.from({ length: 10 }, (_, k) => `<i class="${k < n ? 'on' : ''}"></i>`).join('');
 function buildBrowser() {
@@ -2047,7 +2532,7 @@ function renderCards() {
   document.querySelectorAll('.chip[data-f]').forEach((c) => c.setAttribute('aria-pressed', String(c.dataset.f === filter)));
   const nav = $('sets'); nav.textContent = '';
   for (const e of CATALOG) {
-    if (filter !== 'all' && e.family !== filter) continue;
+    if (!matches(e)) continue;
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'set'; b.id = 'card-' + e.index;
     b.setAttribute('aria-pressed', String(e.index === current));
@@ -2060,12 +2545,13 @@ function renderCards() {
   const card = $('card-' + current); if (card) card.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 function stepSet(d) {
-  const list = CATALOG.filter((e) => filter === 'all' || e.family === filter);
+  const list = CATALOG.filter(matches);
   const pos = list.findIndex((e) => e.index === current);
   const next = list[(pos + d + list.length) % list.length];
   if (next) selectSet(next.index);
 }
 $('prevSet').addEventListener('click', () => stepSet(-1));
+$('setSearch').addEventListener('input', (ev) => { query = ev.target.value.trim().toLowerCase(); renderCards(); });
 $('nextSet').addEventListener('click', () => stepSet(1));
 
 function showSetInfo(e) {

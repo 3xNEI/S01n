@@ -113,6 +113,8 @@ button, input { font: inherit; color: inherit; }
 .note::before { content: ""; width: 7px; height: 7px; border-radius: 1px; border: 1.5px dashed var(--accent); flex: none; transform: translateY(1px); }
 .reveal-note { margin: 0; font-size: 12px; color: var(--accent); }
 
+.search { width: 100%; min-height: 36px; box-sizing: border-box; border-radius: 10px; border: 1px solid var(--line); background: var(--field); padding: 0 12px; font-size: 13px; }
+.search:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -12px; padding: 0 12px; }
 .chips::-webkit-scrollbar, .sets::-webkit-scrollbar { display: none; }
 .chip { flex: none; min-height: 30px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--line); background: transparent; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
@@ -213,6 +215,7 @@ button, input { font: inherit; color: inherit; }
       <p class="blurb" id="setBlurb">Generating the stickers…</p>
       <p class="note" id="setPrint"></p>
       <p class="reveal-note" id="revealNote" hidden>Magenta outlines are the three flat stickers. The dashed box is the cube they imitate, and the floor ring marks where to stand.</p>
+      <input class="search" type="search" id="setSearch" placeholder="Search sets by name, number or family" aria-label="Search sets" autocomplete="off">
       <div class="chips" id="chips" role="group" aria-label="Filter by family"></div>
       <nav class="sets" id="sets" aria-label="Sticker sets"></nav>
     </section>
@@ -784,7 +787,8 @@ for (const id of ['sets', 'fit', 'export']) {
 }
 
 // -------------------------------------------------------------- set browser ---
-let current = -1, filter = 'all', token = 0;
+let current = -1, filter = 'all', token = 0, query = '';
+const matches = (e) => (filter === 'all' || e.family === filter) && (!query || `${e.num} ${e.title} ${e.familyLabel}`.toLowerCase().includes(query));
 const cache = new Map();                    // key -> { built, svgs }
 const ornHtml = (n) => Array.from({ length: 10 }, (_, k) => `<i class="${k < n ? 'on' : ''}"></i>`).join('');
 function buildBrowser() {
@@ -805,7 +809,7 @@ function renderCards() {
   document.querySelectorAll('.chip[data-f]').forEach((c) => c.setAttribute('aria-pressed', String(c.dataset.f === filter)));
   const nav = $('sets'); nav.textContent = '';
   for (const e of CATALOG) {
-    if (filter !== 'all' && e.family !== filter) continue;
+    if (!matches(e)) continue;
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'set'; b.id = 'card-' + e.index;
     b.setAttribute('aria-pressed', String(e.index === current));
@@ -818,12 +822,13 @@ function renderCards() {
   const card = $('card-' + current); if (card) card.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 function stepSet(d) {
-  const list = CATALOG.filter((e) => filter === 'all' || e.family === filter);
+  const list = CATALOG.filter(matches);
   const pos = list.findIndex((e) => e.index === current);
   const next = list[(pos + d + list.length) % list.length];
   if (next) selectSet(next.index);
 }
 $('prevSet').addEventListener('click', () => stepSet(-1));
+$('setSearch').addEventListener('input', (ev) => { query = ev.target.value.trim().toLowerCase(); renderCards(); });
 $('nextSet').addEventListener('click', () => stepSet(1));
 
 function showSetInfo(e) {

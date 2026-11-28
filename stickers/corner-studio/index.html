@@ -231,7 +231,11 @@ button, input { font: inherit; color: inherit; }
     <section class="pane" id="pane-fit" role="tabpanel" aria-labelledby="tab-fit" hidden>
       <h3 class="group">Size</h3>
       <div class="field"><label for="inSize">Sticker size</label><output id="outSize" for="inSize">30 cm</output>
-        <input type="range" id="inSize" min="10" max="200" step="1" value="30"><small>Resizes the printed stickers, up to 2 m. The artwork keeps its shape; the sweet spot moves back as they grow.</small></div>
+        <input type="range" id="inSize" min="10" max="200" step="1" value="30"><small>Scales the whole box, up to 2 m on its longest edge. The artwork keeps its shape; the sweet spot moves back as it grows.</small></div>
+      <h3 class="group">Stretch <span>or drag A, B, C in the room</span></h3>
+      <div class="field"><label for="inSx">A · along the left wall</label><output id="outSx" for="inSx">30 cm</output><input type="range" id="inSx" min="10" max="200" step="1" value="30"></div>
+      <div class="field"><label for="inSy">B · along the right wall</label><output id="outSy" for="inSy">30 cm</output><input type="range" id="inSy" min="10" max="200" step="1" value="30"></div>
+      <div class="field"><label for="inSd">C · down the corner</label><output id="outSd" for="inSd">30 cm</output><input type="range" id="inSd" min="10" max="200" step="1" value="30"><small>Each edge stretches the artwork with it, so the illusion still holds from the moved sweet spot.</small></div>
       <h3 class="group">Distort <span>re-projects the artwork</span></h3>
       <p class="small">Same object, seen from a new spot: the stickers are redrawn for it. Drag slowly to watch the artwork morph.</p>
       <div class="field"><label for="inRatio">Depth</label><output id="outRatio" for="inRatio">5.2×</output>
@@ -715,28 +719,32 @@ function stickerInner(layer, shadowOps, ax) {
   return s;
 }
 const mm = (v) => String(Math.round(v * 100) / 100);
-function wrapSvg(inner, W, Wmm, title, defs = '') {
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${mm(Wmm)}mm" height="${mm(Wmm)}mm" viewBox="0 0 ${W} ${W}">\n<title>${esc(title)}</title>\n`
+function wrapSvg(inner, W, wmm, hmm, title, defs = '') {
+  const fit = Math.abs(wmm - hmm) > 0.01 ? ' preserveAspectRatio="none"' : '';
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${mm(wmm)}mm" height="${mm(hmm)}mm" viewBox="0 0 ${W} ${W}"${fit}>\n<title>${esc(title)}</title>\n`
     + (defs ? `<defs>${defs}</defs>\n` : '') + inner + '</svg>\n';
 }
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-function layoutSvg(inners, W, Wmm, defs, title, eyeMm) {
+// Physical size of each sticker (mm) for per-axis extents ax, ay, ad of the sticker squares.
+function stickerDims(Ax, Ay, Ad) { return { 'right-wall': [Ay, Ad], 'left-wall': [Ax, Ad], ceiling: [Ax, Ay] }; }
+function layoutSvg(inners, W, ext, defs, title, eyeMm) {
   // unfolded net in real millimetres: ceiling above the left wall, right wall beside it
-  const m = Math.max(20, Wmm * 0.1), Wd = 2 * Wmm + 2 * m, Hd = 2 * Wmm + 2 * m + m * 0.5;
-  const pos = { 2: [0, 0], 1: [0, Wmm], 0: [Wmm, Wmm] };
-  const fs = Math.max(4, Wmm / 22);
+  const [Ax, Ay, Ad] = ext, big = Math.max(Ax, Ay, Ad);
+  const m = Math.max(20, big * 0.1), Wd = Ax + Ay + 2 * m, Hd = Ay + Ad + 2 * m + m * 0.5;
+  const pos = { 2: [0, 0, Ax, Ay], 1: [0, Ay, Ax, Ad], 0: [Ax, Ay, Ay, Ad] };
+  const fs = Math.max(4, big / 22);
   const font = 'font-family="Helvetica, Arial, sans-serif"';
   let s = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${mm(Wd)}mm" height="${mm(Hd)}mm" viewBox="0 0 ${mm(Wd)} ${mm(Hd)}">\n<title>${esc(title)}: print layout</title>\n`;
   if (defs) s += `<defs>${defs}</defs>\n`;
   for (const ax of [2, 1, 0]) {
-    const [x, y] = pos[ax];
-    s += `<svg x="${mm(x + m)}" y="${mm(y + m)}" width="${mm(Wmm)}" height="${mm(Wmm)}" viewBox="0 0 ${W} ${W}">\n${inners[ax]}</svg>\n`;
-    s += `<rect x="${mm(x + m)}" y="${mm(y + m)}" width="${mm(Wmm)}" height="${mm(Wmm)}" fill="none" stroke="#e0007a" stroke-width="0.4" stroke-dasharray="3 2"/>\n`;
-    s += `<text x="${mm(x + m + Wmm / 2)}" y="${mm(y + m - fs * 0.5)}" ${font} font-size="${mm(fs * 0.8)}" font-weight="700" fill="#e0007a" text-anchor="middle">${SURFACES[ax].replace('-', ' ').toUpperCase()} · ${mm(Wmm / 10)} × ${mm(Wmm / 10)} cm</text>\n`;
+    const [x, y, w, h] = pos[ax];
+    s += `<svg x="${mm(x + m)}" y="${mm(y + m)}" width="${mm(w)}" height="${mm(h)}" viewBox="0 0 ${W} ${W}" preserveAspectRatio="none">\n${inners[ax]}</svg>\n`;
+    s += `<rect x="${mm(x + m)}" y="${mm(y + m)}" width="${mm(w)}" height="${mm(h)}" fill="none" stroke="#e0007a" stroke-width="0.4" stroke-dasharray="3 2"/>\n`;
+    s += `<text x="${mm(x + m + w / 2)}" y="${mm(y + m - fs * 0.5)}" ${font} font-size="${mm(fs * 0.8)}" font-weight="700" fill="#e0007a" text-anchor="middle">${SURFACES[ax].replace('-', ' ').toUpperCase()} · ${mm(w / 10)} × ${mm(h / 10)} cm</text>\n`;
   }
-  s += `<circle cx="${mm(Wmm + m)}" cy="${mm(Wmm + m)}" r="${mm(fs * 0.35)}" fill="#e0007a"/>\n`;
-  s += `<text x="${mm(Wmm + m + fs * 0.8)}" y="${mm(Wmm + m - fs * 0.8)}" ${font} font-size="${mm(fs * 0.7)}" fill="#e0007a">room corner</text>\n`;
+  s += `<circle cx="${mm(Ax + m)}" cy="${mm(Ay + m)}" r="${mm(fs * 0.35)}" fill="#e0007a"/>\n`;
+  s += `<text x="${mm(Ax + m + fs * 0.8)}" y="${mm(Ay + m - fs * 0.8)}" ${font} font-size="${mm(fs * 0.7)}" fill="#e0007a">room corner</text>\n`;
   s += `<text x="${mm(m)}" y="${mm(Hd - m * 0.35)}" ${font} font-size="${mm(fs * 0.5)}" fill="#555">Print at 100%. Cut on the dashed lines; the dot goes into the ceiling corner. Sweet spot: eye ${mm(eyeMm[1] / 10)} cm from the left wall, ${mm(eyeMm[0] / 10)} cm from the right wall, ${mm(eyeMm[2] / 10)} cm below the ceiling.</text>\n`;
   return s + '</svg>\n';
 }
@@ -1976,14 +1984,18 @@ function buildSet(entry, { size = S, eye = EYE } = {}) {
     return { ...built, Wmm: built.W * k, k, eye };
   } finally { VIEW_EYE = EYE; }
 }
+// built.ks: per-axis scale [along x, along y, down d] from canonical units to mm (a stretched box);
+// without it the set is scaled uniformly by built.Wmm / built.W.
 function stickerFiles(entry, built) {
+  const ks = built.ks || [built.Wmm / built.W, built.Wmm / built.W, built.Wmm / built.W];
+  const ext = ks.map((k) => built.W * k), dims = stickerDims(...ext);
   const files = {};
-  const cm = mm(built.Wmm / 10);
   for (let ax = 0; ax < 3; ax++) {
-    const t = `${entry.num} ${entry.title}: ${SURFACES[ax].replace('-', ' ')} sticker, ${cm} × ${cm} cm`;
-    files[SURFACES[ax]] = wrapSvg(built.inners[ax], built.W, built.Wmm, t, built.defs);
+    const [w, h] = dims[SURFACES[ax]];
+    const t = `${entry.num} ${entry.title}: ${SURFACES[ax].replace('-', ' ')} sticker, ${mm(w / 10)} × ${mm(h / 10)} cm`;
+    files[SURFACES[ax]] = wrapSvg(built.inners[ax], built.W, w, h, t, built.defs);
   }
-  files.layout = layoutSvg(built.inners, built.W, built.Wmm, built.defs, `${entry.num} ${entry.title}`, built.eye);
+  files.layout = layoutSvg(built.inners, built.W, ext, built.defs, `${entry.num} ${entry.title}`, built.eye);
   return files;
 }
 
@@ -2011,8 +2023,17 @@ let ROOM = 5000;
 let CEIL = fit.ceil * 10;
 const minRatio = (angle) => 1.05 * Math.max(Math.SQRT2 / Math.cos(angle * DEG), 1 / Math.sin(angle * DEG));
 function viewDir() { const a = fit.angle * DEG; return [Math.cos(a) * Math.SQRT1_2, Math.cos(a) * Math.SQRT1_2, Math.sin(a)]; }
-function sizeMm() { return fit.size * 10; }
-function eyeMm() { return viewDir().map((v) => v * fit.ratio * sizeMm()); }
+if (fit.sx == null) fit.sx = fit.sy = fit.sd = fit.size || 30;       // A, B, C: box edges along x, y, d (cm)
+function extMm() { return [fit.sx * 10, fit.sy * 10, fit.sd * 10]; }
+function sizeMm() { return Math.max(...extMm()); }                      // longest edge
+const ksNow = () => extMm().map((v) => v / S);                           // canonical units -> mm, per axis
+const stickerExt = (W) => ksNow().map((k) => W * k);
+const uniform = () => fit.sx === fit.sy && fit.sy === fit.sd;
+function eyeMm() { const e = extMm(); return viewDir().map((v, i) => v * fit.ratio * e[i]); }   // stretches with the box
+function sizeText(short) {
+  if (uniform()) return short ? `${fit.sx} cm` : `${fit.sx} × ${fit.sx} cm each`;
+  return short ? `${fit.sx} × ${fit.sy} × ${fit.sd} cm` : `ceiling ${fit.sx} × ${fit.sy}, left wall ${fit.sx} × ${fit.sd}, right wall ${fit.sy} × ${fit.sd} cm`;
+}
 function canonEye() { return viewDir().map((v) => v * fit.ratio * S); }
 
 // ---------------------------------------------------------------- renderer ---
@@ -2329,10 +2350,10 @@ const stickerGroup = new THREE.Group(); scene.add(stickerGroup);
 const revealGroup = new THREE.Group(); revealGroup.visible = false; scene.add(revealGroup);
 let stickerMeshes = [];
 const ORDER = ['ceiling', 'left-wall', 'right-wall'];
-function stickerCorners(name, W, lift) {      // sticker corners (0,0),(W,0),(W,W),(0,W) -> room points
-  if (name === 'ceiling') return [[W, W, lift], [0, W, lift], [0, 0, lift], [W, 0, lift]];
-  if (name === 'left-wall') return [[W, lift, 0], [0, lift, 0], [0, lift, W], [W, lift, W]];
-  return [[lift, 0, 0], [lift, W, 0], [lift, W, W], [lift, 0, W]];
+function stickerCorners(name, [X, Y, D], lift) {   // sticker corners top-left, top-right, bottom-right, bottom-left -> room points
+  if (name === 'ceiling') return [[X, Y, lift], [0, Y, lift], [0, 0, lift], [X, 0, lift]];
+  if (name === 'left-wall') return [[X, lift, 0], [0, lift, 0], [0, lift, D], [X, lift, D]];
+  return [[lift, 0, 0], [lift, Y, 0], [lift, Y, D], [lift, 0, D]];
 }
 function setStickers(canvases, Wmm) {
   for (const m of stickerMeshes) { m.geometry.dispose(); m.material.map.dispose(); m.material.dispose(); stickerGroup.remove(m); }
@@ -2359,8 +2380,8 @@ function buildReveal(Wmm) {
       new THREE.LineBasicMaterial({ color: accent, depthTest: false, transparent: true }));
     line.renderOrder = 5; revealGroup.add(line);
   }
-  const s = sizeMm(), seg = [], pts = [];
-  for (const x of [0, s]) for (const y of [0, s]) for (const d of [0, s]) pts.push([x, y, d]);
+  const [ex, ey, ed] = extMm(), s = sizeMm(), seg = [], pts = [];
+  for (const x of [0, ex]) for (const y of [0, ey]) for (const d of [0, ed]) pts.push([x, y, d]);
   for (let i = 0; i < 8; i++) for (let j = i + 1; j < 8; j++) if (pts[i].filter((v, k) => v !== pts[j][k]).length === 1) seg.push(L(...pts[i]), L(...pts[j]));
   const cube = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(seg),
     new THREE.LineDashedMaterial({ color: accent, dashSize: s / 22, gapSize: s / 32, transparent: true, depthTest: false }));
@@ -2372,6 +2393,40 @@ function buildReveal(Wmm) {
 const beacon = new THREE.Group(); scene.add(beacon);
 beacon.add(new THREE.Mesh(new THREE.SphereGeometry(14, 20, 14), new THREE.MeshBasicMaterial({ color: 0xc4006a })),
   new THREE.Mesh(new THREE.SphereGeometry(42, 24, 16), new THREE.MeshBasicMaterial({ color: 0xc4006a, transparent: true, opacity: 0.18, depthWrite: false })));
+
+// A, B, C: draggable handles where the box meets the three corner lines
+const AXIS3 = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, -1, 0)];   // room x, y, d in three.js
+const handles = ['A', 'B', 'C'].map((letter, i) => {
+  const tex = canvasTexture(128, 128, (c) => {
+    c.fillStyle = '#c4006a'; c.beginPath(); c.arc(64, 64, 56, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = '#ffffff'; c.lineWidth = 9; c.stroke();
+    c.fillStyle = '#ffffff'; c.font = '700 66px system-ui, -apple-system, Segoe UI, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(letter, 64, 69);
+  });
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+  sp.renderOrder = 20; sp.userData.axis = i; scene.add(sp);
+  return sp;
+});
+window.__cornerStudio = { camera, handles, fit };   // lets automated tests find the handles
+function placeHandles() { const e = extMm(); handles.forEach((h, i) => h.position.copy(AXIS3[i].clone().multiplyScalar(e[i]))); }
+let dragAxis = -1;
+const ray = new THREE.Raycaster();
+function pointerRay(ev) {
+  const r = canvas.getBoundingClientRect();
+  ray.setFromCamera(new THREE.Vector2(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1), camera);
+  return ray;
+}
+function pickHandle(ev) {
+  if (!handles[0].visible) return -1;
+  const hit = pointerRay(ev).intersectObjects(handles, false)[0];
+  return hit ? hit.object.userData.axis : -1;
+}
+function dragHandle(ev) {                // closest point on the corner line to the pointer ray
+  const { origin: o, direction: d } = pointerRay(ev).ray, a = AXIS3[dragAxis], b = a.dot(d), den = 1 - b * b;
+  if (den < 1e-4) return;
+  const t = (a.dot(o) - b * d.dot(o)) / den, cm = Math.max(10, Math.min(200, Math.round(t / 10)));
+  const key = ['sx', 'sy', 'sd'][dragAxis];
+  if (fit[key] !== cm) { fit[key] = cm; onSize(); }
+}
 
 // ------------------------------------------------------------------ camera ---
 let sweet = { az: 0, el: 0, r: 1 };
@@ -2389,9 +2444,9 @@ function clampTarget() {
   if (far > ROOM - 250) target.r *= (ROOM - 250) / far;
 }
 function updateSweet() {
-  const e = eyeMm(), s = sizeMm();
+  const e = eyeMm(), s = sizeMm(), [ex, ey, ed] = extMm();
   sweet = toSph(e);
-  lookAt = L(s / 2, s / 2, s / 2);
+  lookAt = L(ex / 2, ey / 2, ed / 2);
   const grow = Math.max(1, s / 300);
   beacon.position.copy(L(...e)); beacon.scale.setScalar(grow);
   standMark.position.copy(L(e[0], e[1], CEIL - 5)); standMark.scale.setScalar(grow);
@@ -2399,9 +2454,10 @@ function updateSweet() {
   const need = Math.min(20000, Math.max(5000, Math.ceil((e[0] + 1800) / 1000) * 1000));
   if (need !== ROOM) { ROOM = need; buildRoom(); }
   // how wide the cube looks from the sweet spot, to frame it on any screen
-  const ce = new THREE.Vector3(s / 2, s / 2, s / 2), ev = new THREE.Vector3(...e), axis = ce.clone().sub(ev).normalize();
+  const ce = new THREE.Vector3(ex / 2, ey / 2, ed / 2), ev = new THREE.Vector3(...e), axis = ce.clone().sub(ev).normalize();
   let a = 0;
-  for (const x of [0, s]) for (const y of [0, s]) for (const d of [0, s]) a = Math.max(a, axis.angleTo(new THREE.Vector3(x, y, d).sub(ev)));
+  for (const x of [0, ex]) for (const y of [0, ey]) for (const d of [0, ed]) a = Math.max(a, axis.angleTo(new THREE.Vector3(x, y, d).sub(ev)));
+  placeHandles();
   fitHalfAngle = Math.min(60 * DEG, Math.max(10 * DEG, a * 1.55));
 }
 let free = { x: 0, y: 0, w: 1, h: 1 };
@@ -2425,6 +2481,8 @@ function updateCamera() {
   camera.position.copy(L(...p)); camera.up.set(0, 1, 0); camera.lookAt(lookAt);
   const dist = Math.hypot(p[0] - e[0], p[1] - e[1], p[2] - e[2]);
   beacon.visible = dist > 140 * Math.max(1, sizeMm() / 300);
+  const showHandles = dragAxis >= 0 || revealGroup.visible || !$('pane-fit').hidden || dist / sweet.r > 0.03;
+  for (const h of handles) { h.visible = showHandles; h.scale.setScalar(Math.max(30, camera.position.distanceTo(h.position) * 0.05)); }
   if (contents) contents.visible = p[2] < CEIL - 20;      // under the floor (huge stickers): see through it
   updateMeter(p, dist);
 }
@@ -2450,11 +2508,15 @@ function stopWander() { if (!wander) return; wander = false; $('btnWander').setA
 function goSweet(rate = 3.2) { stopWander(); Object.assign(target, sweet); glideRate = rate; dirty = true; }
 canvas.addEventListener('pointerdown', (e) => {
   canvas.setPointerCapture(e.pointerId);
+  const h = pointers.size ? -1 : pickHandle(e);
+  if (h >= 0) { dragAxis = h; stopWander(); canvas.classList.add('dragging'); return; }
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY });
   canvas.classList.add('dragging'); stopWander(); glideRate = 14;
   if (pointers.size === 2) { const [a, b] = [...pointers.values()]; pinchStart = Math.hypot(a.x - b.x, a.y - b.y); }
 });
 canvas.addEventListener('pointermove', (e) => {
+  if (dragAxis >= 0) { dragHandle(e); return; }
+  if (!pointers.size) { canvas.style.cursor = pickHandle(e) >= 0 ? 'ew-resize' : ''; return; }
   const p = pointers.get(e.pointerId); if (!p) return;
   const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
   if (pointers.size === 1) { const k = 0.26 * DEG * (coarse ? 1.15 : 1); target.az -= dx * k; target.el -= dy * k; }
@@ -2462,6 +2524,7 @@ canvas.addEventListener('pointermove', (e) => {
   clampTarget(); dirty = true;
 });
 function endPointer(e) {
+  if (dragAxis >= 0) { dragAxis = -1; canvas.classList.remove('dragging'); dirty = true; return; }
   const p = pointers.get(e.pointerId);
   pointers.delete(e.pointerId);
   if (pointers.size < 2) pinchStart = 0;
@@ -2563,7 +2626,7 @@ function showSetInfo(e) {
   $('setTitle').innerHTML = `<span class="n">${e.num}</span>`; $('setTitle').append(e.title);
   $('setFamily').textContent = e.familyLabel;
   $('setOrn').innerHTML = ornHtml(e.ornament); $('setOrn').setAttribute('aria-label', `Ornament ${e.ornament} of 10`);
-  $('setBlurb').textContent = e.blurb; $('setPrint').textContent = `${fit.size} × ${fit.size} cm each. ${e.print}`;
+  $('setBlurb').textContent = e.blurb; $('setPrint').textContent = `${sizeText(false)[0].toUpperCase()}${sizeText(false).slice(1)}. ${e.print}`;
   document.querySelectorAll('.set').forEach((el) => el.setAttribute('aria-pressed', String(el.id === 'card-' + e.index)));
   const card = $('card-' + e.index); if (card) card.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
@@ -2578,7 +2641,7 @@ function generate(i) {              // artwork for the current viewpoint, in can
 }
 function filesAt(i) {               // the same artwork at the chosen print size
   const { built } = generate(i);
-  return stickerFiles(CATALOG[i], { ...built, Wmm: (built.W * sizeMm()) / S, eye: eyeMm() });
+  return stickerFiles(CATALOG[i], { ...built, ks: ksNow(), eye: eyeMm() });
 }
 let raster = { key: '', canvases: null }, currentW = 0;
 function rasterize(svgText) {
@@ -2607,7 +2670,7 @@ async function selectSet(i, { keepHash = false } = {}) {
       raster = { key, canvases };
     }
     currentW = built.W;
-    setStickers(canvases, (built.W * sizeMm()) / S);
+    setStickers(canvases, stickerExt(built.W));
     dirty = true;
     store.set('set', e.slug);
     if (!keepHash) { try { history.replaceState(null, '', '#' + e.slug); } catch (_) {} }
@@ -2619,23 +2682,25 @@ async function selectSet(i, { keepHash = false } = {}) {
 window.addEventListener('hashchange', () => { const i = CATALOG.findIndex((e) => e.slug === location.hash.slice(1)); if (i >= 0 && i !== current) selectSet(i, { keepHash: true }); });
 
 // ------------------------------------------------------------ size & room ---
-const inputs = { size: $('inSize'), ceil: $('inCeil'), ratio: $('inRatio'), angle: $('inAngle') };
+const inputs = { sx: $('inSx'), sy: $('inSy'), sd: $('inSd'), ceil: $('inCeil'), ratio: $('inRatio'), angle: $('inAngle') };
 const cm = (v) => Math.round(v / 10);
 function standText() {
   const e = eyeMm(), above = fit.ceil - cm(e[2]);
-  return { e, above, text: above > 0 ? `stand ${cm(e[0])} cm out from each wall with your eyes ${above} cm above the floor`
-    : `the sweet spot is ${cm(e[0])} cm out from each wall and ${cm(e[2])} cm below the ceiling` };
+  const out = Math.abs(cm(e[0]) - cm(e[1])) <= 1 ? `${cm(e[0])} cm out from each wall` : `${cm(e[1])} cm out from the left wall and ${cm(e[0])} cm from the right`;
+  return { e, above, text: above > 0 ? `stand ${out}, with your eyes ${above} cm above the floor` : `the sweet spot is ${out}, ${cm(e[2])} cm below the ceiling` };
 }
 function syncFitUI() {
   fit.ratio = Math.max(fit.ratio, minRatio(fit.angle));
   for (const k in inputs) inputs[k].value = String(fit[k]);
-  $('outSize').textContent = `${fit.size} cm`; $('outCeil').textContent = `${fit.ceil} cm`;
+  $('inSize').value = String(Math.max(fit.sx, fit.sy, fit.sd));
+  $('outSize').textContent = sizeText(true); $('outCeil').textContent = `${fit.ceil} cm`;
+  $('outSx').textContent = `${fit.sx} cm`; $('outSy').textContent = `${fit.sy} cm`; $('outSd').textContent = `${fit.sd} cm`;
   $('outRatio').textContent = `${fit.ratio.toFixed(1)}×`; $('outAngle').textContent = `${Math.round(fit.angle)}°`;
-  $('setSize').textContent = `${fit.size} cm`;
-  if (current >= 0) $('setPrint').textContent = `${fit.size} × ${fit.size} cm each. ${CATALOG[current].print}`;
+  $('setSize').textContent = sizeText(true);
+  if (current >= 0) $('setPrint').textContent = `${sizeText(false)[0].toUpperCase()}${sizeText(false).slice(1)}. ${CATALOG[current].print}`;
   const { e, above, text } = standText();
   $('fitSummary').textContent = '';
-  $('fitSummary').append(Object.assign(document.createElement('strong'), { textContent: `Three ${fit.size} × ${fit.size} cm stickers: ` }), text[0].toUpperCase() + text.slice(1) + '.');
+  $('fitSummary').append(Object.assign(document.createElement('strong'), { textContent: `Stickers ${sizeText(false)}. ` }), text[0].toUpperCase() + text.slice(1) + '.');
   const w = $('fitWarn');
   w.hidden = !(above < 60 || above > 210);
   if (above <= 0) w.textContent = `That's ${-above} cm under the floor. The preview lets you look from there anyway; a real room would need a ceiling of about ${cm(e[2]) + 160} cm, or a smaller size or closer viewing distance.`;
@@ -2646,7 +2711,7 @@ let regenTimer = 0;
 const saveFit = () => store.set('fit2', fit);
 function onSize() {                 // scale only: no redraw, camera stays where it is
   syncFitUI(); saveFit(); updateSweet();
-  if (currentW) placeStickers((currentW * sizeMm()) / S);
+  if (currentW) placeStickers(stickerExt(currentW));
   clampTarget(); dirty = true; refreshExportSummary();
 }
 function onCeil() { CEIL = fit.ceil * 10; syncFitUI(); saveFit(); buildRoom(); updateSweet(); clampTarget(); dirty = true; }
@@ -2657,7 +2722,13 @@ function onView() {                 // new viewpoint: glide there and redraw the
   clearTimeout(regenTimer);
   regenTimer = setTimeout(() => selectSet(current, { keepHash: true }), 150);
 }
-inputs.size.addEventListener('input', () => { fit.size = +inputs.size.value; onSize(); });
+$('inSize').addEventListener('input', () => {        // scale the whole box, keeping its proportions
+  const v = +$('inSize').value, keys = ['sx', 'sy', 'sd'], big = keys.reduce((m, k) => (fit[k] > fit[m] ? k : m), 'sx'), f = v / fit[big];
+  for (const k of keys) fit[k] = Math.max(10, Math.min(200, Math.round(fit[k] * f)));
+  fit[big] = v;
+  onSize();
+});
+for (const k of ['sx', 'sy', 'sd']) inputs[k].addEventListener('input', () => { fit[k] = +inputs[k].value; onSize(); });
 inputs.ceil.addEventListener('input', () => { fit.ceil = +inputs.ceil.value; onCeil(); });
 inputs.ratio.addEventListener('input', () => { fit.ratio = +inputs.ratio.value; onView(); });
 inputs.angle.addEventListener('input', () => { fit.angle = +inputs.angle.value; onView(); });
@@ -2672,12 +2743,12 @@ $('btnResetView').addEventListener('click', () => { Object.assign(fit, DEFAULT_V
 // ------------------------------------------------------------------ export ---
 let downloads = null;
 if (window.claude && typeof window.claude.use === 'function') window.claude.use('downloads').then((d) => { downloads = d; }).catch(() => {});
-const fileBase = () => { const e = CATALOG[current]; return `${e.num}-${e.slug}_${fit.size}cm`; };
+const fileBase = () => { const e = CATALOG[current]; return `${e.num}-${e.slug}_${uniform() ? fit.sx : `${fit.sx}x${fit.sy}x${fit.sd}`}cm`; };
 function refreshExportSummary() {
   if (current < 0) return;
   const e = CATALOG[current];
   $('exportSummary').innerHTML = '';
-  $('exportSummary').append(Object.assign(document.createElement('strong'), { textContent: `${e.num} ${e.title}, ${fit.size} × ${fit.size} cm. ` }),
+  $('exportSummary').append(Object.assign(document.createElement('strong'), { textContent: `${e.num} ${e.title}: ${sizeText(false)}. ` }),
     `Vector SVG at true size: print at 100%. The ZIP holds the three stickers, a layout sheet and a note with where to stand.`);
 }
 function crcTable() { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; }
@@ -2731,7 +2802,7 @@ async function saveFile(filename, data) {
 }
 function readme() {
   const e = CATALOG[current];
-  return `${e.num} ${e.title} (${e.familyLabel})\n\n${e.blurb}\n\nSticker size: ${fit.size} x ${fit.size} cm each. Print every SVG at 100% (actual size).\n${e.print}\n\nInstalling (ceiling corner):\n- The corner of each square goes exactly into the room corner; layout.svg shows which.\n- sticker-ceiling: on the ceiling. sticker-left-wall / sticker-right-wall: on the wall to your left / right as you face the corner.\n\nSweet spot (${fit.ceil} cm ceiling): ${standText().text}. From there the stickers read as one solid object.\n\nMade with Corner Studio.\n`;
+  return `${e.num} ${e.title} (${e.familyLabel})\n\n${e.blurb}\n\nSticker sizes: ${sizeText(false)}. Print every SVG at 100% (actual size).\n${e.print}\n\nInstalling (ceiling corner):\n- The corner of each sticker goes exactly into the room corner; layout.svg shows which.\n- sticker-ceiling: on the ceiling. sticker-left-wall / sticker-right-wall: on the wall to your left / right as you face the corner.\n\nSweet spot (${fit.ceil} cm ceiling): ${standText().text}. From there the stickers read as one solid object.\n\nMade with Corner Studio.\n`;
 }
 function exportFiles(which) {
   if (current < 0) return;

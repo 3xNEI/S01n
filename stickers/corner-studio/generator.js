@@ -447,28 +447,32 @@ function stickerInner(layer, shadowOps, ax) {
   return s;
 }
 const mm = (v) => String(Math.round(v * 100) / 100);
-export function wrapSvg(inner, W, Wmm, title, defs = '') {
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${mm(Wmm)}mm" height="${mm(Wmm)}mm" viewBox="0 0 ${W} ${W}">\n<title>${esc(title)}</title>\n`
+export function wrapSvg(inner, W, wmm, hmm, title, defs = '') {
+  const fit = Math.abs(wmm - hmm) > 0.01 ? ' preserveAspectRatio="none"' : '';
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${mm(wmm)}mm" height="${mm(hmm)}mm" viewBox="0 0 ${W} ${W}"${fit}>\n<title>${esc(title)}</title>\n`
     + (defs ? `<defs>${defs}</defs>\n` : '') + inner + '</svg>\n';
 }
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-export function layoutSvg(inners, W, Wmm, defs, title, eyeMm) {
+// Physical size of each sticker (mm) for per-axis extents ax, ay, ad of the sticker squares.
+export function stickerDims(Ax, Ay, Ad) { return { 'right-wall': [Ay, Ad], 'left-wall': [Ax, Ad], ceiling: [Ax, Ay] }; }
+export function layoutSvg(inners, W, ext, defs, title, eyeMm) {
   // unfolded net in real millimetres: ceiling above the left wall, right wall beside it
-  const m = Math.max(20, Wmm * 0.1), Wd = 2 * Wmm + 2 * m, Hd = 2 * Wmm + 2 * m + m * 0.5;
-  const pos = { 2: [0, 0], 1: [0, Wmm], 0: [Wmm, Wmm] };
-  const fs = Math.max(4, Wmm / 22);
+  const [Ax, Ay, Ad] = ext, big = Math.max(Ax, Ay, Ad);
+  const m = Math.max(20, big * 0.1), Wd = Ax + Ay + 2 * m, Hd = Ay + Ad + 2 * m + m * 0.5;
+  const pos = { 2: [0, 0, Ax, Ay], 1: [0, Ay, Ax, Ad], 0: [Ax, Ay, Ay, Ad] };
+  const fs = Math.max(4, big / 22);
   const font = 'font-family="Helvetica, Arial, sans-serif"';
   let s = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${mm(Wd)}mm" height="${mm(Hd)}mm" viewBox="0 0 ${mm(Wd)} ${mm(Hd)}">\n<title>${esc(title)}: print layout</title>\n`;
   if (defs) s += `<defs>${defs}</defs>\n`;
   for (const ax of [2, 1, 0]) {
-    const [x, y] = pos[ax];
-    s += `<svg x="${mm(x + m)}" y="${mm(y + m)}" width="${mm(Wmm)}" height="${mm(Wmm)}" viewBox="0 0 ${W} ${W}">\n${inners[ax]}</svg>\n`;
-    s += `<rect x="${mm(x + m)}" y="${mm(y + m)}" width="${mm(Wmm)}" height="${mm(Wmm)}" fill="none" stroke="#e0007a" stroke-width="0.4" stroke-dasharray="3 2"/>\n`;
-    s += `<text x="${mm(x + m + Wmm / 2)}" y="${mm(y + m - fs * 0.5)}" ${font} font-size="${mm(fs * 0.8)}" font-weight="700" fill="#e0007a" text-anchor="middle">${SURFACES[ax].replace('-', ' ').toUpperCase()} · ${mm(Wmm / 10)} × ${mm(Wmm / 10)} cm</text>\n`;
+    const [x, y, w, h] = pos[ax];
+    s += `<svg x="${mm(x + m)}" y="${mm(y + m)}" width="${mm(w)}" height="${mm(h)}" viewBox="0 0 ${W} ${W}" preserveAspectRatio="none">\n${inners[ax]}</svg>\n`;
+    s += `<rect x="${mm(x + m)}" y="${mm(y + m)}" width="${mm(w)}" height="${mm(h)}" fill="none" stroke="#e0007a" stroke-width="0.4" stroke-dasharray="3 2"/>\n`;
+    s += `<text x="${mm(x + m + w / 2)}" y="${mm(y + m - fs * 0.5)}" ${font} font-size="${mm(fs * 0.8)}" font-weight="700" fill="#e0007a" text-anchor="middle">${SURFACES[ax].replace('-', ' ').toUpperCase()} · ${mm(w / 10)} × ${mm(h / 10)} cm</text>\n`;
   }
-  s += `<circle cx="${mm(Wmm + m)}" cy="${mm(Wmm + m)}" r="${mm(fs * 0.35)}" fill="#e0007a"/>\n`;
-  s += `<text x="${mm(Wmm + m + fs * 0.8)}" y="${mm(Wmm + m - fs * 0.8)}" ${font} font-size="${mm(fs * 0.7)}" fill="#e0007a">room corner</text>\n`;
+  s += `<circle cx="${mm(Ax + m)}" cy="${mm(Ay + m)}" r="${mm(fs * 0.35)}" fill="#e0007a"/>\n`;
+  s += `<text x="${mm(Ax + m + fs * 0.8)}" y="${mm(Ay + m - fs * 0.8)}" ${font} font-size="${mm(fs * 0.7)}" fill="#e0007a">room corner</text>\n`;
   s += `<text x="${mm(m)}" y="${mm(Hd - m * 0.35)}" ${font} font-size="${mm(fs * 0.5)}" fill="#555">Print at 100%. Cut on the dashed lines; the dot goes into the ceiling corner. Sweet spot: eye ${mm(eyeMm[1] / 10)} cm from the left wall, ${mm(eyeMm[0] / 10)} cm from the right wall, ${mm(eyeMm[2] / 10)} cm below the ceiling.</text>\n`;
   return s + '</svg>\n';
 }
@@ -1708,13 +1712,17 @@ export function buildSet(entry, { size = S, eye = EYE } = {}) {
     return { ...built, Wmm: built.W * k, k, eye };
   } finally { VIEW_EYE = EYE; }
 }
+// built.ks: per-axis scale [along x, along y, down d] from canonical units to mm (a stretched box);
+// without it the set is scaled uniformly by built.Wmm / built.W.
 export function stickerFiles(entry, built) {
+  const ks = built.ks || [built.Wmm / built.W, built.Wmm / built.W, built.Wmm / built.W];
+  const ext = ks.map((k) => built.W * k), dims = stickerDims(...ext);
   const files = {};
-  const cm = mm(built.Wmm / 10);
   for (let ax = 0; ax < 3; ax++) {
-    const t = `${entry.num} ${entry.title}: ${SURFACES[ax].replace('-', ' ')} sticker, ${cm} × ${cm} cm`;
-    files[SURFACES[ax]] = wrapSvg(built.inners[ax], built.W, built.Wmm, t, built.defs);
+    const [w, h] = dims[SURFACES[ax]];
+    const t = `${entry.num} ${entry.title}: ${SURFACES[ax].replace('-', ' ')} sticker, ${mm(w / 10)} × ${mm(h / 10)} cm`;
+    files[SURFACES[ax]] = wrapSvg(built.inners[ax], built.W, w, h, t, built.defs);
   }
-  files.layout = layoutSvg(built.inners, built.W, built.Wmm, built.defs, `${entry.num} ${entry.title}`, built.eye);
+  files.layout = layoutSvg(built.inners, built.W, ext, built.defs, `${entry.num} ${entry.title}`, built.eye);
   return files;
 }

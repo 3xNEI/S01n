@@ -45,6 +45,7 @@ html, body { height: 100%; }
 [hidden] { display: none !important; }
 body { margin: 0; overflow: hidden; background: var(--stage); color: var(--ink); font: 400 14px/1.45 var(--font-ui); -webkit-font-smoothing: antialiased; }
 #stage { position: fixed; inset: 0; }
+#stage::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse 75% 70% at 62% 42%, rgba(40, 24, 10, 0) 55%, rgba(40, 24, 10, 0.24) 100%); }
 #view { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; outline: none; }
 #view.dragging { cursor: grabbing; }
 #view:focus-visible { box-shadow: inset 0 0 0 3px var(--accent); }
@@ -132,6 +133,10 @@ button, input { font: inherit; color: inherit; }
 .fit-summary { margin: 0; font-size: 12.5px; padding: 9px 11px; border-radius: 10px; background: var(--field); }
 .fit-summary strong { font-weight: 600; }
 .warn { margin: 0; font-size: 12px; color: var(--warn); }
+.group { margin: 4px 0 -4px; font: 700 13.5px/1.2 var(--font-display); }
+.group span { font: 600 11px var(--font-ui); color: var(--accent); margin-left: 6px; }
+.small { margin: 0; font-size: 11.5px; color: var(--muted); }
+.row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .export-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .export-grid .wide { grid-column: 1 / -1; }
 .status { margin: 0; min-height: 1.4em; font-size: 12px; color: var(--muted); }
@@ -200,7 +205,7 @@ button, input { font: inherit; color: inherit; }
     </div>
     <div class="tabs" role="tablist" aria-label="Panels">
       <button class="tab" role="tab" id="tab-sets" aria-controls="pane-sets" aria-selected="true" type="button">Sets</button>
-      <button class="tab" role="tab" id="tab-fit" aria-controls="pane-fit" aria-selected="false" type="button">Size &amp; room</button>
+      <button class="tab" role="tab" id="tab-fit" aria-controls="pane-fit" aria-selected="false" type="button">Size &amp; distort</button>
       <button class="tab" role="tab" id="tab-export" aria-controls="pane-export" aria-selected="false" type="button">Export</button>
     </div>
 
@@ -213,14 +218,19 @@ button, input { font: inherit; color: inherit; }
     </section>
 
     <section class="pane" id="pane-fit" role="tabpanel" aria-labelledby="tab-fit" hidden>
+      <h3 class="group">Size</h3>
       <div class="field"><label for="inSize">Sticker size</label><output id="outSize" for="inSize">30 cm</output>
-        <input type="range" id="inSize" min="10" max="120" step="1" value="30"><small>Edge of each square sticker, which is also the size of the cube.</small></div>
+        <input type="range" id="inSize" min="10" max="200" step="1" value="30"><small>Resizes the printed stickers, up to 2 m. The artwork keeps its shape; the sweet spot moves back as they grow.</small></div>
+      <h3 class="group">Distort <span>re-projects the artwork</span></h3>
+      <p class="small">Same object, seen from a new spot: the stickers are redrawn for it. Drag slowly to watch the artwork morph.</p>
+      <div class="field"><label for="inRatio">Depth</label><output id="outRatio" for="inRatio">5.2×</output>
+        <input type="range" id="inRatio" min="1.8" max="12" step="0.1" value="5.2"><small>Pulls the viewpoint in or out. Closer stretches the artwork into a deeper pop-out; farther flattens it.</small></div>
+      <div class="field"><label for="inAngle">Tilt</label><output id="outAngle" for="inAngle">35°</output>
+        <input type="range" id="inAngle" min="15" max="70" step="1" value="35"><small>Swings the viewpoint between skimming along the walls and looking straight up. The artwork shears to match.</small></div>
+      <div class="row"><button class="btn" id="btnRemix" type="button">Random distortion</button><button class="btn" id="btnResetView" type="button">Reset</button></div>
+      <h3 class="group">Room</h3>
       <div class="field"><label for="inCeil">Ceiling height</label><output id="outCeil" for="inCeil">250 cm</output>
-        <input type="range" id="inCeil" min="220" max="400" step="1" value="250"></div>
-      <div class="field"><label for="inEye">Eye height</label><output id="outEye" for="inEye">160 cm</output>
-        <input type="range" id="inEye" min="100" max="200" step="1" value="160"><small>About 160 cm standing, 115 cm seated.</small></div>
-      <div class="field"><label for="inDist">Distance from each wall</label><output id="outDist" for="inDist">90 cm</output>
-        <input type="range" id="inDist" min="50" max="300" step="1" value="90"></div>
+        <input type="range" id="inCeil" min="220" max="600" step="1" value="250"><small>Preview only: shows where the sweet spot lands in a room this tall.</small></div>
       <p class="fit-summary" id="fitSummary"></p>
       <p class="warn" id="fitWarn" hidden></p>
     </section>
@@ -240,8 +250,10 @@ button, input { font: inherit; color: inherit; }
   </aside>
 </div>
 
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }</script>
 <script type="module">
-import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js';
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 /*__GENERATOR__*/
 
@@ -259,12 +271,18 @@ if (coarse) $('hint').textContent = 'Drag to move around · Pinch to step closer
 else $('hint').innerHTML = 'Drag to move around · Scroll to step closer · Double-click for the sweet spot · <kbd>←</kbd><kbd>↑</kbd><kbd>→</kbd><kbd>↓</kbd> <kbd>S</kbd> <kbd>W</kbd> <kbd>R</kbd> <kbd>[</kbd><kbd>]</kbd>';
 
 // ---------------------------------------------------------------- settings ---
-const fit = Object.assign({ size: 30, ceil: 250, eye: 160, dist: 90 }, store.get('fit', {}));
-const ROOM = 5000;
+// Size scales the whole design: the artwork stays put and the sweet spot moves with it.
+// Perspective (viewing distance as a multiple of the size, and viewing angle)
+// sets the viewpoint the artwork is projected for: changing it redraws the stickers.
+const DEFAULT_VIEW = { ratio: Math.sqrt(27), angle: Math.atan(Math.SQRT1_2) / DEG };  // eye 3 sizes out from each surface
+const fit = Object.assign({ size: 30, ceil: 250 }, DEFAULT_VIEW, store.get('fit2', {}));
+let ROOM = 5000;
 let CEIL = fit.ceil * 10;
-function eyeMm() { return [fit.dist * 10, fit.dist * 10, (fit.ceil - fit.eye) * 10]; }
+const minRatio = (angle) => 1.05 * Math.max(Math.SQRT2 / Math.cos(angle * DEG), 1 / Math.sin(angle * DEG));
+function viewDir() { const a = fit.angle * DEG; return [Math.cos(a) * Math.SQRT1_2, Math.cos(a) * Math.SQRT1_2, Math.sin(a)]; }
 function sizeMm() { return fit.size * 10; }
-function maxSize() { return Math.max(10, Math.min(fit.dist, fit.ceil - fit.eye) - 8); }
+function eyeMm() { return viewDir().map((v) => v * fit.ratio * sizeMm()); }
+function canonEye() { return viewDir().map((v) => v * fit.ratio * S); }
 
 // ---------------------------------------------------------------- renderer ---
 const L = (x, y, d) => new THREE.Vector3(x, -d, -y);   // room (x: from right wall, y: from left wall, d: below ceiling) -> three.js
@@ -311,18 +329,22 @@ function cyl(x, y, dTop, h, r0, r1, material, seg = 28, open = false) {
 }
 
 // --------------------------------------------------------------- the room ---
+// A late-afternoon living room: sky light everywhere, warm sun only through
+// the window, and a glowing floor lamp. Everything is Lambert-shaded so the
+// stickers pick up exactly the light of the wall they sit on.
 const lights = new THREE.Group();
 scene.add(lights);
-lights.add(new THREE.HemisphereLight(0xffffff, 0xece6de, 3.1));
-const sun = new THREE.DirectionalLight(0xfff2e0, 1.2);
+lights.add(new THREE.HemisphereLight(0xfff6ec, 0xe2d6c6, 2.45));
+const sun = new THREE.DirectionalLight(0xffd9a6, 2.6);
 sun.castShadow = true;
 sun.shadow.mapSize.set(coarse ? 1024 : 2048, coarse ? 1024 : 2048);
-Object.assign(sun.shadow.camera, { left: -4200, right: 4200, top: 4200, bottom: -4200, near: 100, far: 14000 });
-sun.shadow.bias = -0.0004;
-sun.shadow.radius = 4;
+Object.assign(sun.shadow.camera, { left: -4500, right: 4500, top: 4500, bottom: -4500, near: 100, far: 16000 });
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 3; sun.shadow.radius = 6;
 lights.add(sun, sun.target);
+const lampLight = new THREE.PointLight(0xffbf73, 1.1e6, 0, 2);
+lights.add(lampLight);
 
-let room = null;
+let room = null, contents = null;
 function wallTexture(base, edges) {
   return canvasTexture(512, 512, (g, w, h) => {
     g.fillStyle = base; g.fillRect(0, 0, w, h);
@@ -333,28 +355,36 @@ function wallTexture(base, edges) {
     }
   });
 }
-const plankTex = canvasTexture(1024, 1024, (g, w, h) => {
-  const rows = 8; let s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
-  for (let r = 0; r < rows; r++) {
-    let x = -rnd() * w * 0.6;
-    while (x < w) {
-      const len = w * (0.35 + rnd() * 0.45);
-      g.fillStyle = `hsl(${29 + rnd() * 6}, ${34 + rnd() * 10}%, ${54 + rnd() * 9}%)`;
-      g.fillRect(x, (r * h) / rows, len, h / rows);
-      g.strokeStyle = 'rgba(60,40,20,0.13)';
-      for (let k = 0; k < 7; k++) { const y = (r + rnd()) * (h / rows); g.beginPath(); g.moveTo(x, y); g.bezierCurveTo(x + len * 0.3, y + 3, x + len * 0.6, y - 3, x + len, y); g.stroke(); }
-      g.fillStyle = 'rgba(50,32,18,0.45)'; g.fillRect(x, (r * h) / rows, 2, h / rows);
-      x += len;
+const seeded = (s) => () => (s = (s * 16807) % 2147483647) / 2147483647;
+// chevron oak parquet: 4 columns x 10 rows tile seamlessly; a plank's tone depends only on its slot
+const floorTex = canvasTexture(1024, 1024, (g, w, h) => {
+  const cw = 256, p = 102.4, tone = (c, r) => { const v = Math.sin((c * 12.9898 + (((r % 10) + 10) % 10) * 78.233)) * 43758.5453; return v - Math.floor(v); };
+  g.fillStyle = '#8a6440'; g.fillRect(0, 0, w, h);
+  for (let c = 0; c < 4; c++) for (let r = -4; r < 16; r++) {
+    const x0 = c * cw, left = c % 2 === 0, y = r * p;
+    const poly = left ? [[x0, y], [x0 + cw, y - cw], [x0 + cw, y - cw + p], [x0, y + p]] : [[x0, y - cw], [x0 + cw, y], [x0 + cw, y + p], [x0, y - cw + p]];
+    const t = tone(c, r);
+    g.save(); g.beginPath(); poly.forEach(([x, yy], i) => (i ? g.lineTo(x, yy) : g.moveTo(x, yy))); g.closePath(); g.clip();
+    g.fillStyle = `hsl(${27 + t * 7}, ${36 + t * 12}%, ${50 + t * 13}%)`; g.fillRect(x0 - 2, y - cw - 2, cw + 4, cw + p + 4);
+    const rnd = seeded(1 + c * 97 + (((r % 10) + 10) % 10) * 13);
+    for (let k = 0; k < 9; k++) {
+      const o = rnd() * p, a = 0.05 + rnd() * 0.08;
+      g.strokeStyle = `rgba(60,38,20,${a})`; g.lineWidth = 1 + rnd() * 1.5; g.beginPath();
+      if (left) { g.moveTo(x0, y + o); g.bezierCurveTo(x0 + cw * 0.3, y + o - cw * 0.3 + 2, x0 + cw * 0.7, y + o - cw * 0.7 - 2, x0 + cw, y + o - cw); }
+      else { g.moveTo(x0, y - cw + o); g.bezierCurveTo(x0 + cw * 0.3, y - cw + o + cw * 0.3 - 2, x0 + cw * 0.7, y - cw + o + cw * 0.7 + 2, x0 + cw, y + o); }
+      g.stroke();
     }
-    g.fillStyle = 'rgba(50,32,18,0.35)'; g.fillRect(0, (r * h) / rows, w, 2);
+    g.restore();
+    g.strokeStyle = 'rgba(45,28,14,0.55)'; g.lineWidth = 2; g.beginPath(); poly.forEach(([x, yy], i) => (i ? g.lineTo(x, yy) : g.moveTo(x, yy))); g.closePath(); g.stroke();
   }
-}, [ROOM / 1500, ROOM / 1500]);
+}, [4, 4]);
 const rugTex = canvasTexture(512, 384, (g, w, h) => {
-  g.fillStyle = '#e9e1d2'; g.fillRect(0, 0, w, h);
-  g.strokeStyle = '#3c3a38'; g.lineWidth = 5;
-  for (let i = -6; i < 14; i++) { g.beginPath(); for (let k = 0; k <= 8; k++) { const x = i * 48 + (k % 2 ? 24 : 0), y = k * 48; k ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke(); }
-  g.strokeStyle = '#c4633a'; g.lineWidth = 14; g.strokeRect(22, 22, w - 44, h - 44);
-  g.fillStyle = 'rgba(255,255,255,0.07)'; for (let k = 0; k < 2500; k++) g.fillRect(Math.random() * w, Math.random() * h, 2, 2);
+  g.fillStyle = '#ece5d8'; g.fillRect(0, 0, w, h);
+  const rnd = seeded(5);
+  for (let k = 0; k < 9000; k++) { g.fillStyle = `rgba(${rnd() < 0.5 ? '255,255,255' : '120,100,80'},${0.05 + rnd() * 0.06})`; g.fillRect(rnd() * w, rnd() * h, 2, 2); }
+  g.strokeStyle = '#3c3835'; g.lineWidth = 4; g.lineJoin = 'round';
+  for (let i = -6; i < 16; i++) { g.beginPath(); for (let k = 0; k <= 9; k++) { const x = i * 46 + (k % 2 ? 23 : 0), y = k * 46 - 20; k ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke(); }
+  g.strokeStyle = '#b95f3a'; g.lineWidth = 12; g.strokeRect(20, 20, w - 40, h - 40);
 });
 const artTex = canvasTexture(320, 240, (g, w, h) => {
   g.fillStyle = '#efe9dd'; g.fillRect(0, 0, w, h);
@@ -363,112 +393,205 @@ const artTex = canvasTexture(320, 240, (g, w, h) => {
   g.fillStyle = '#c4633a'; g.fillRect(0, h * 0.86, w, h * 0.14);
 });
 const skyTex = canvasTexture(256, 256, (g, w, h) => {
-  const grad = g.createLinearGradient(0, 0, 0, h); grad.addColorStop(0, '#a9cdeb'); grad.addColorStop(0.65, '#e2eef6'); grad.addColorStop(1, '#f1f3ec');
+  const grad = g.createLinearGradient(0, 0, 0, h); grad.addColorStop(0, '#8fb9de'); grad.addColorStop(0.55, '#f1dcc0'); grad.addColorStop(1, '#f6e6cf');
   g.fillStyle = grad; g.fillRect(0, 0, w, h);
-  g.fillStyle = 'rgba(110,145,100,0.6)'; g.beginPath(); g.moveTo(0, h * 0.8); for (let x = 0; x <= w; x += 16) g.lineTo(x, h * (0.76 + 0.05 * Math.sin(x * 0.05))); g.lineTo(w, h); g.lineTo(0, h); g.fill();
+  g.fillStyle = 'rgba(96,120,86,0.75)'; g.beginPath(); g.moveTo(0, h * 0.82); for (let x = 0; x <= w; x += 8) g.lineTo(x, h * (0.74 + 0.06 * Math.sin(x * 0.07) + 0.03 * Math.sin(x * 0.23))); g.lineTo(w, h); g.lineTo(0, h); g.fill();
 });
-const leafTex = canvasTexture(128, 256, (g, w, h) => {
-  g.fillStyle = '#3f7a3a'; g.beginPath(); g.moveTo(w / 2, 4); g.bezierCurveTo(w, h * 0.3, w * 0.9, h * 0.8, w / 2, h - 4); g.bezierCurveTo(w * 0.1, h * 0.8, 0, h * 0.3, w / 2, 4); g.fill();
-  g.strokeStyle = '#8cbf6a'; g.lineWidth = 3; g.beginPath(); g.moveTo(w / 2, 10); g.lineTo(w / 2, h - 10); g.stroke();
-});
+const linenTex = canvasTexture(256, 256, (g, w, h) => {
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h);
+  const rnd = seeded(9);
+  for (let k = 0; k < 600; k++) { const y = rnd() * h; g.fillStyle = `rgba(0,0,0,${0.02 + rnd() * 0.03})`; g.fillRect(0, y, w, 1); }
+  for (let k = 0; k < 600; k++) { const x = rnd() * w; g.fillStyle = `rgba(0,0,0,${0.02 + rnd() * 0.03})`; g.fillRect(x, 0, 1, h); }
+}, [3, 3]);
 const blobTex = canvasTexture(128, 128, (g, w, h) => { const r = g.createRadialGradient(w / 2, h / 2, 4, w / 2, h / 2, w / 2); r.addColorStop(0, 'rgba(40,28,18,0.5)'); r.addColorStop(1, 'rgba(40,28,18,0)'); g.fillStyle = r; g.fillRect(0, 0, w, h); });
+// Monstera leaf: heart-shaped, veined, split and holed (cut out with alpha)
+const leafTex = canvasTexture(512, 512, (g, w, h) => {
+  g.translate(w / 2, 0);
+  const leaf = new Path2D();
+  leaf.moveTo(0, 14);
+  leaf.bezierCurveTo(-0.3 * w, 0.06 * h, -0.49 * w, 0.3 * h, -0.47 * w, 0.55 * h);
+  leaf.bezierCurveTo(-0.45 * w, 0.8 * h, -0.25 * w, 0.985 * h, -0.08 * w, 0.965 * h);
+  leaf.quadraticCurveTo(-0.02 * w, 0.94 * h, 0, 0.86 * h);
+  leaf.quadraticCurveTo(0.02 * w, 0.94 * h, 0.08 * w, 0.965 * h);
+  leaf.bezierCurveTo(0.25 * w, 0.985 * h, 0.45 * w, 0.8 * h, 0.47 * w, 0.55 * h);
+  leaf.bezierCurveTo(0.49 * w, 0.3 * h, 0.3 * w, 0.06 * h, 0, 14);
+  const grad = g.createLinearGradient(-w / 2, 0, w / 2, h); grad.addColorStop(0, '#3b8a46'); grad.addColorStop(0.6, '#24683a'); grad.addColorStop(1, '#1a4f2c');
+  g.fillStyle = grad; g.fill(leaf);
+  g.strokeStyle = 'rgba(200,235,160,0.6)'; g.lineWidth = 6; g.beginPath(); g.moveTo(0, 0.86 * h); g.quadraticCurveTo(-5, 0.45 * h, 0, 20); g.stroke();
+  g.lineWidth = 2.5; g.strokeStyle = 'rgba(180,220,140,0.38)';
+  for (let k = 0; k < 7; k++) for (const sx of [-1, 1]) { const y0 = 0.8 * h - k * 0.1 * h; g.beginPath(); g.moveTo(0, y0); g.quadraticCurveTo(sx * 0.22 * w, y0 - 0.06 * h, sx * 0.47 * w, y0 - 0.17 * h); g.stroke(); }
+  g.globalCompositeOperation = 'destination-out';
+  for (let k = 0; k < 6; k++) for (const sx of [-1, 1]) {
+    const y0 = 0.7 * h - k * 0.1 * h;
+    g.beginPath(); g.moveTo(sx * 0.16 * w, y0);
+    g.quadraticCurveTo(sx * 0.33 * w, y0 - 0.055 * h, sx * 0.53 * w, y0 - 0.13 * h);
+    g.lineTo(sx * 0.53 * w, y0 - 0.095 * h);
+    g.quadraticCurveTo(sx * 0.33 * w, y0 - 0.02 * h, sx * 0.16 * w, y0 + 0.014 * h);
+    g.closePath(); g.fill();
+    if (k < 5 && k > 0) { g.beginPath(); g.ellipse(sx * 0.085 * w, y0 + 0.035 * h, 0.02 * w, 0.011 * h, -sx * 0.5, 0, Math.PI * 2); g.fill(); }
+  }
+  g.globalCompositeOperation = 'source-over';
+});
+
+function rbox(lo, hi, material, r = 18, { cast = true, receive = true } = {}) {
+  const sx = hi[0] - lo[0], sy = hi[2] - lo[2], sz = hi[1] - lo[1];
+  const m = new THREE.Mesh(new RoundedBoxGeometry(sx, sy, sz, 3, Math.min(r, sx / 2 - 0.5, sy / 2 - 0.5, sz / 2 - 0.5)), material);
+  m.position.copy(L((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2));
+  m.castShadow = cast; m.receiveShadow = receive;
+  return m;
+}
+function lathe(profile, material, seg = 48) {
+  const m = new THREE.Mesh(new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), seg), material);
+  m.castShadow = true; m.receiveShadow = true;
+  return m;
+}
+function monstera() {               // built y-up around its own base
+  const g = new THREE.Group();
+  g.add(lathe([[0, 0], [150, 0], [178, 22], [205, 200], [222, 380], [226, 418], [214, 424], [204, 404]], lam(0xe9e3d9)));
+  for (const a of [0, 2.1, 4.2]) { const leg = new THREE.Mesh(new THREE.CylinderGeometry(9, 7, 120, 8), lam(0x6b4a30)); leg.position.set(Math.sin(a) * 130, -60, Math.cos(a) * 130); leg.castShadow = true; g.add(leg); }
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(140, 10, 8, 40), lam(0x6b4a30)); ring.rotation.x = Math.PI / 2; ring.position.y = -8; g.add(ring);
+  const soil = new THREE.Mesh(new THREE.CircleGeometry(205, 40), lam(0x3a2a1e)); soil.rotation.x = -Math.PI / 2; soil.position.y = 385; g.add(soil);
+  const leafMat = new THREE.MeshLambertMaterial({ map: leafTex, alphaTest: 0.5, side: THREE.DoubleSide });
+  const depthMat = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: leafTex, alphaTest: 0.5 });
+  const stemMat = lam(0x5b8a3e);
+  const rnd = seeded(23), up = new THREE.Vector3(0, 1, 0);
+  for (let k = 0; k < 13; k++) {
+    const a = k * 2.39996 + rnd() * 0.4;
+    const hgt = 420 + rnd() * 900, out = 160 + rnd() * 440 + (hgt < 700 ? 140 : 0);
+    const end = new THREE.Vector3(Math.sin(a) * out, 385 + hgt, Math.cos(a) * out);
+    const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(Math.sin(a) * 25, 380, Math.cos(a) * 25),
+      new THREE.Vector3(Math.sin(a) * out * 0.22, 385 + hgt * 0.62, Math.cos(a) * out * 0.22), end]);
+    const stem = new THREE.Mesh(new THREE.TubeGeometry(curve, 18, 7, 6), stemMat); stem.castShadow = true; g.add(stem);
+    const size = 360 + rnd() * 260;
+    const geo = new THREE.PlaneGeometry(size, size, 10, 12);
+    geo.translate(0, size / 2 - size * 0.08, 0);
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) { const x = pos.getX(i) / size, y = pos.getY(i) / size; pos.setZ(i, -size * (0.2 * x * x + 0.26 * y * y)); }
+    geo.computeVertexNormals();
+    const leaf = new THREE.Mesh(geo, leafMat);
+    leaf.customDepthMaterial = depthMat; leaf.castShadow = true; leaf.receiveShadow = true;
+    const e = (-8 + rnd() * 42) * DEG;
+    const D = new THREE.Vector3(Math.sin(a + 0.3 * (rnd() - 0.5)) * Math.cos(e), Math.sin(e), Math.cos(a + 0.3 * (rnd() - 0.5)) * Math.cos(e)).normalize();
+    const Z = up.clone().sub(D.clone().multiplyScalar(up.dot(D))).normalize();
+    leaf.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(D, Z), D, Z));
+    leaf.rotateY((rnd() - 0.5) * 0.5);
+    leaf.position.copy(end);
+    g.add(leaf);
+  }
+  return g;
+}
+function curtain(x0, x1, dTop, dBot, y, folds) {
+  const w = x1 - x0, h = dBot - dTop;
+  const geo = new THREE.PlaneGeometry(w, h, folds * 8, 6);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), yy = pos.getY(i); pos.setZ(i, -(28 + 26 * Math.sin((x / w) * Math.PI * 2 * folds)) * (0.75 + 0.25 * (0.5 - yy / h))); }
+  geo.computeVertexNormals();
+  const m = new THREE.Mesh(geo, lam(0xece2cf, { map: linenTex, side: THREE.DoubleSide }));
+  m.position.copy(L((x0 + x1) / 2, y, (dTop + dBot) / 2)); m.castShadow = true; m.receiveShadow = true;
+  return m;
+}
 
 function buildRoom() {
   if (room) { room.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); scene.remove(room); }
-  room = new THREE.Group();
-  scene.add(room);
-  const C = CEIL, F = (h) => C - h;                // F(height above floor) -> d
-  const walls = [
-    quad([[0, 0, 0], [ROOM, 0, 0], [ROOM, ROOM, 0], [0, ROOM, 0]], lam(0xffffff, { map: wallTexture('#f4f2ee', [[0, 0, 0.03, 0, 0.12], [0, 0, 0, 0.03, 0.12]]) })),
-    quad([[0, 0, 0], [ROOM, 0, 0], [ROOM, 0, C], [0, 0, C]], lam(0xffffff, { map: wallTexture('#efebe5', [[0, 0, 0.025, 0, 0.12], [0, 0, 0, 0.04, 0.12], [0, 1, 0, 0.92, 0.1]]) })),
-    quad([[0, 0, 0], [0, ROOM, 0], [0, ROOM, C], [0, 0, C]], lam(0xffffff, { map: wallTexture('#ece8e1', [[0, 0, 0.025, 0, 0.12], [0, 0, 0, 0.04, 0.12], [0, 1, 0, 0.92, 0.1]]) })),
-  ];
-  for (const w of walls) { w.material.side = THREE.DoubleSide; w.receiveShadow = true; room.add(w); }
-  const floor = quad([[0, 0, C], [ROOM, 0, C], [ROOM, ROOM, C], [0, ROOM, C]], lam(0xffffff, { map: plankTex }));
-  floor.receiveShadow = true; room.add(floor);
+  room = new THREE.Group(); scene.add(room);
+  contents = new THREE.Group(); room.add(contents);
+  const C = CEIL, F = (h) => C - h;
+  floorTex.repeat.set(ROOM / 1400, ROOM / 1400);
+  // ceiling and right wall
+  const ceil = quad([[0, 0, 0], [ROOM, 0, 0], [ROOM, ROOM, 0], [0, ROOM, 0]], lam(0xffffff, { map: wallTexture('#f5f3ef', [[0, 0, 0.03, 0, 0.12], [0, 0, 0, 0.03, 0.12]]), side: THREE.DoubleSide }));
+  const right = quad([[0, 0, 0], [0, ROOM, 0], [0, ROOM, C], [0, 0, C]], lam(0xffffff, { map: wallTexture('#eeeae3', [[0, 0, 0.025, 0, 0.12], [0, 0, 0, 0.04, 0.12], [0, 1, 0, 0.92, 0.1]]), side: THREE.DoubleSide }));
+  ceil.receiveShadow = right.receiveShadow = true; room.add(ceil, right);
+  // left wall in four panels around the window, so the sun only gets in through the glass
+  const WX0 = 3900, WX1 = 4800, WT = Math.max(150, F(2250)), WB = F(850);
+  const leftMat = lam(0xffffff, { map: wallTexture('#f0ece6', [[0, 0, 0.025, 0, 0.12], [0, 0, 0, 0.04, 0.12], [0, 1, 0, 0.92, 0.1]]), side: THREE.DoubleSide });
+  const panel = (x0, x1, d0, d1) => {
+    const uv = (x, d) => [x / ROOM, 1 - d / C];
+    const m = quad([[x0, 0, d0], [x1, 0, d0], [x1, 0, d1], [x0, 0, d1]], leftMat, [...uv(x0, d0), ...uv(x1, d0), ...uv(x1, d1), ...uv(x0, d1)]);
+    m.castShadow = true; m.receiveShadow = true; room.add(m);
+  };
+  panel(0, WX0, 0, C); panel(WX1, ROOM, 0, C); panel(WX0, WX1, 0, WT); panel(WX0, WX1, WB, C);
+  // floor and skirting
+  const floor = quad([[0, 0, C], [ROOM, 0, C], [ROOM, ROOM, C], [0, ROOM, C]], lam(0xffffff, { map: floorTex }));
+  floor.receiveShadow = true; contents.add(floor);
   const trim = lam(0xf7f5f0);
-  room.add(box([0, 0, F(100)], [ROOM, 15, C], trim), box([0, 0, F(100)], [15, ROOM, C], trim));
+  contents.add(box([0, 0, F(110)], [WX0, 16, C], trim), box([WX1, 0, F(110)], [ROOM, 16, C], trim), box([WX0, 0, F(110)], [WX1, 16, C], trim), box([0, 0, F(110)], [16, ROOM, C], trim));
+  // window: glass, frame, sill, curtains
+  contents.add(quad([[WX1, 3, WT], [WX0, 3, WT], [WX0, 3, WB], [WX1, 3, WB]], new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.DoubleSide })));
+  const frame = lam(0xfbfaf8);
+  contents.add(box([WX0 - 40, 0, WT - 40], [WX1 + 40, 50, WT], frame), box([WX0 - 60, 0, WB], [WX1 + 60, 110, WB + 35], frame));
+  contents.add(box([WX0 - 40, 0, WT], [WX0, 50, WB], frame), box([WX1, 0, WT], [WX1 + 40, 50, WB], frame), box([(WX0 + WX1) / 2 - 18, 0, WT], [(WX0 + WX1) / 2 + 18, 38, WB], frame));
+  contents.add(box([WX0 - 60, 0, (WT + WB) / 2 - 15], [WX1 + 60, 30, (WT + WB) / 2 + 15], frame, { cast: false }));
+  contents.add(curtain(WX0 - 420, WX0 - 30, Math.max(60, WT - 200), C - 20, 120, 4), curtain(WX1 + 30, Math.min(ROOM - 20, WX1 + 360), Math.max(60, WT - 200), C - 20, 120, 3));
+  contents.add(new THREE.Mesh(new THREE.CylinderGeometry(9, 9, 1100, 10), lam(0x6b4a30)).translateX(0));
+  const rod = contents.children[contents.children.length - 1]; rod.rotation.z = Math.PI / 2; rod.position.copy(L((WX0 + WX1) / 2, 150, Math.max(40, WT - 210)));
+  rod.scale.set(1, (WX1 - WX0 + 900) / 1100, 1);
   // rug
-  const rug = quad([[3700, 1000, C - 3], [1000, 1000, C - 3], [1000, 2900, C - 3], [3700, 2900, C - 3]], lam(0xffffff, { map: rugTex }));
-  rug.receiveShadow = true; room.add(rug);
-  // sofa against the left wall
-  const fabric = lam(0x7e8a78), cushion = lam(0x8a9784), wood = lam(0x5a3e2a), legs = lam(0x2e221a);
-  room.add(box([1400, 70, F(430)], [3500, 950, F(150)], fabric));
-  room.add(box([1400, 50, F(880)], [3500, 280, F(150)], fabric));
-  room.add(box([1400, 70, F(640)], [1590, 950, F(150)], fabric), box([3310, 70, F(640)], [3500, 950, F(150)], fabric));
-  room.add(box([1600, 280, F(500)], [2445, 930, F(420)], cushion), box([2455, 280, F(500)], [3300, 930, F(420)], cushion));
-  room.add(box([1600, 260, F(840)], [2445, 470, F(500)], cushion), box([2455, 260, F(840)], [3300, 470, F(500)], cushion));
-  const pillow1 = box([1650, 300, F(720)], [2050, 430, F(500)], lam(0xd9a441)); pillow1.rotation.y = 0.18; room.add(pillow1);
-  const pillow2 = box([2900, 300, F(700)], [3260, 420, F(500)], lam(0xc4633a)); pillow2.rotation.y = -0.15; room.add(pillow2);
-  for (const [x, y] of [[1440, 110], [3460, 110], [1440, 910], [3460, 910]]) room.add(box([x - 22, y - 22, F(150)], [x + 22, y + 22, C], legs));
-  // coffee table with books and a vase
-  room.add(box([1900, 1500, F(420)], [3000, 2100, F(385)], wood));
-  for (const [x, y] of [[1940, 1540], [2960, 1540], [1940, 2060], [2960, 2060]]) room.add(box([x - 18, y - 18, F(385)], [x + 18, y + 18, C], wood));
-  room.add(box([2050, 1620, F(470)], [2380, 1860, F(420)], lam(0x2f4a5c)), box([2070, 1640, F(505)], [2360, 1840, F(470)], lam(0xe9e1d2)));
-  room.add(cyl(2700, 1800, F(640), 220, 60, 75, lam(0xe8e2d6)));
+  contents.add(rbox([1000, 1000, C - 12], [3700, 2900, C], lam(0xffffff, { map: rugTex }), 6, { cast: false }));
+  // sofa against the left wall, soft and rounded
+  const fabric = lam(0x7d8a76, { map: linenTex }), cushion = lam(0x8a9783, { map: linenTex }), legs = lam(0x2e221a);
+  contents.add(rbox([1400, 70, F(430)], [3500, 950, F(150)], fabric, 40));
+  contents.add(rbox([1400, 40, F(900)], [3500, 300, F(150)], fabric, 60));
+  contents.add(rbox([1400, 70, F(650)], [1600, 950, F(150)], fabric, 70), rbox([3300, 70, F(650)], [3500, 950, F(150)], fabric, 70));
+  contents.add(rbox([1600, 290, F(520)], [2445, 935, F(410)], cushion, 45), rbox([2455, 290, F(520)], [3300, 935, F(410)], cushion, 45));
+  contents.add(rbox([1600, 250, F(860)], [2445, 480, F(510)], cushion, 60), rbox([2455, 250, F(860)], [3300, 480, F(510)], cushion, 60));
+  const p1 = rbox([1640, 430, F(780)], [2060, 560, F(515)], lam(0xd9a441, { map: linenTex }), 55); p1.rotation.set(0.25, 0.2, 0); contents.add(p1);
+  const p2 = rbox([2880, 430, F(760)], [3260, 550, F(515)], lam(0xb95f3a, { map: linenTex }), 55); p2.rotation.set(0.25, -0.18, 0); contents.add(p2);
+  contents.add(rbox([3240, 120, F(700)], [3560, 900, F(630)], lam(0xe9dfcd, { map: linenTex }), 30), rbox([3520, 120, F(690)], [3580, 900, F(330)], lam(0xe9dfcd, { map: linenTex }), 25));
+  for (const [x, y] of [[1440, 110], [3460, 110], [1440, 910], [3460, 910]]) contents.add(box([x - 22, y - 22, F(150)], [x + 22, y + 22, C], legs));
+  // coffee table with books, a mug and a vase
+  const oak = lam(0xa8764a);
+  contents.add(rbox([1900, 1500, F(430)], [3000, 2100, F(395)], oak, 14));
+  for (const [x, y] of [[1950, 1550], [2950, 1550], [1950, 2050], [2950, 2050]]) contents.add(rbox([x - 20, y - 20, F(395)], [x + 20, y + 20, C], oak, 8));
+  contents.add(rbox([2050, 1620, F(475)], [2380, 1860, F(430)], lam(0x2f4a5c), 4), rbox([2070, 1640, F(505)], [2360, 1840, F(475)], lam(0xe9e1d2), 4));
+  const vase = lathe([[0, 0], [60, 0], [85, 60], [70, 200], [38, 270], [42, 300], [36, 300]], lam(0xd9cfc0)); vase.position.copy(L(2720, 1820, F(430))); contents.add(vase);
+  const mug = lathe([[0, 0], [38, 0], [40, 90], [34, 90], [32, 8], [0, 8]], lam(0xb95f3a)); mug.position.copy(L(2500, 1720, F(430))); contents.add(mug);
   // bookshelf on the right wall
   const shelfMat = lam(0xf2efe8);
   const sy0 = 1500, sy1 = 2500, depth = 330, top = F(1950);
-  room.add(box([0, sy0, top], [depth, sy0 + 25, C], shelfMat), box([0, sy1 - 25, top], [depth, sy1, C], shelfMat), box([0, sy0, top], [depth, sy1, top + 25], shelfMat));
-  const books = [0x2f4a5c, 0xc4633a, 0xd9a441, 0x7e8a78, 0x3a3038, 0xe9e1d2, 0x8a3a2a, 0x4a6a8a];
-  let seed = 3; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  contents.add(box([0, sy0, top], [depth, sy0 + 25, C], shelfMat), box([0, sy1 - 25, top], [depth, sy1, C], shelfMat), box([0, sy0, top], [depth, sy1, top + 25], shelfMat));
+  const books = [0x2f4a5c, 0xb95f3a, 0xd9a441, 0x7d8a76, 0x3a3038, 0xe9e1d2, 0x8a3a2a, 0x4a6a8a];
+  const rnd = seeded(3);
   for (let k = 0; k < 5; k++) {
     const shelfD = C - 80 - k * 375;
-    room.add(box([0, sy0, shelfD], [depth, sy1, shelfD + 22], shelfMat));
+    contents.add(box([0, sy0, shelfD], [depth, sy1, shelfD + 22], shelfMat));
     let y = sy0 + 40;
     while (y < sy1 - 120) {
       const wdt = 28 + rnd() * 40, hgt = 200 + rnd() * 110;
       if (rnd() < 0.12) { y += 60; continue; }
-      room.add(box([20, y, shelfD - hgt], [230 + rnd() * 60, y + wdt, shelfD], lam(books[Math.floor(rnd() * books.length)]), { cast: false }));
+      contents.add(rbox([20, y, shelfD - hgt], [230 + rnd() * 60, y + wdt, shelfD], lam(books[Math.floor(rnd() * books.length)]), 3, { cast: false }));
       y += wdt + 3;
     }
   }
-  // framed art above the sofa, a print beside the bookshelf
-  room.add(box([1950, 0, F(1900)], [3000, 30, F(1250)], lam(0x2a2522)));
-  room.add(quad([[2960, 32, F(1860)], [1990, 32, F(1860)], [1990, 32, F(1290)], [2960, 32, F(1290)]], lam(0xffffff, { map: artTex })));
-  // window with curtains on the left wall
-  room.add(quad([[4800, 3, F(2250)], [3900, 3, F(2250)], [3900, 3, F(850)], [4800, 3, F(850)]], new THREE.MeshBasicMaterial({ map: skyTex })));
-  const frame = lam(0xfbfaf8);
-  room.add(box([3860, 0, F(2290)], [4840, 45, F(2250)], frame), box([3860, 0, F(850)], [4840, 90, F(810)], frame));
-  room.add(box([3860, 0, F(2250)], [3900, 45, F(850)], frame), box([4800, 0, F(2250)], [4840, 45, F(850)], frame), box([4330, 0, F(2250)], [4370, 35, F(850)], frame));
-  const curtain = lam(0xe9dfcc);
-  room.add(box([3600, 60, F(2380)], [3860, 160, F(20)], curtain), box([4840, 60, F(2380)], [4990, 160, F(20)], curtain));
-  // floor lamp beside the sofa
-  room.add(cyl(3800, 450, F(25), 25, 170, 170, legs), cyl(3800, 450, F(1600), 1575, 14, 14, legs, 12));
-  const shade = new THREE.Mesh(new THREE.CylinderGeometry(170, 230, 320, 32, 1, true), new THREE.MeshLambertMaterial({ color: 0xf6e9cc, emissive: 0xffd9a0, emissiveIntensity: 0.55, side: THREE.DoubleSide }));
-  shade.position.copy(L(3800, 450, F(1700))); room.add(shade);
-  // a plant in the floor corner
-  room.add(cyl(380, 380, F(440), 440, 210, 165, lam(0xb4633a)));
-  const leafMat = new THREE.MeshLambertMaterial({ map: leafTex, alphaTest: 0.5, side: THREE.DoubleSide });
-  for (let k = 0; k < 16; k++) {
-    const leaf = new THREE.Mesh(new THREE.PlaneGeometry(170, 520), leafMat);
-    const a = (k / 16) * Math.PI * 2, tilt = 0.35 + (k % 3) * 0.18;
-    leaf.position.copy(L(380 + Math.cos(a) * 110, 380 + Math.sin(a) * 110, F(640 + (k % 4) * 140)));
-    leaf.rotation.set(0, a, 0); leaf.rotateX(-tilt);
-    room.add(leaf);
-  }
+  // art above the sofa
+  contents.add(box([1950, 0, F(1900)], [3000, 30, F(1250)], lam(0x2a2522)));
+  contents.add(quad([[2960, 32, F(1860)], [1990, 32, F(1860)], [1990, 32, F(1290)], [2960, 32, F(1290)]], lam(0xffffff, { map: artTex, side: THREE.DoubleSide })));
+  // brass floor lamp with a glowing linen shade
+  const brass = lam(0xb08a4a);
+  contents.add(cyl(3800, 450, F(25), 25, 170, 170, brass), cyl(3800, 450, F(1600), 1575, 13, 13, brass, 12));
+  const shade = new THREE.Mesh(new THREE.CylinderGeometry(170, 230, 320, 40, 1, true), new THREE.MeshLambertMaterial({ color: 0xf6e9cc, emissive: 0xffc985, emissiveIntensity: 0.9, side: THREE.DoubleSide }));
+  shade.position.copy(L(3800, 450, F(1700))); contents.add(shade);
+  lampLight.position.copy(L(3800, 450, F(1650)));
+  // the plant
+  const plant = monstera(); plant.position.copy(L(560, 600, F(120))); contents.add(plant);
   // soft contact shadows
-  const blob = (x0, y0, x1, y1) => { const m = quad([[x1, y0, C - 4], [x0, y0, C - 4], [x0, y1, C - 4], [x1, y1, C - 4]], new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false })); room.add(m); };
-  blob(1250, -100, 3650, 1150); blob(1750, 1350, 3150, 2250); blob(150, 150, 620, 620);
+  const blob = (x0, y0, x1, y1, o = 1) => { const m = quad([[x1, y0, C - 13], [x0, y0, C - 13], [x0, y1, C - 13], [x1, y1, C - 13]], new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, opacity: o, depthWrite: false })); contents.add(m); };
+  blob(1250, -100, 3650, 1150); blob(1750, 1350, 3150, 2250, 0.8); blob(250, 290, 870, 910);
   // light switch and ceiling light
-  room.add(box([0, 1050, F(1260)], [12, 1130, F(1140)], lam(0xfbfaf8), { cast: false }));
+  contents.add(box([0, 1050, F(1260)], [12, 1130, F(1140)], lam(0xfbfaf8), { cast: false }));
   const lamp = new THREE.Mesh(new THREE.CircleGeometry(190, 48), new THREE.MeshBasicMaterial({ color: 0xfffdf6 }));
   lamp.position.copy(L(2600, 2600, 3)); lamp.rotation.x = Math.PI / 2; room.add(lamp);
-  // sunlight through the window
-  sun.position.copy(L(5600, -2600, -900));
-  sun.target.position.copy(L(2200, 2200, C));
-  // where to stand
-  const e = eyeMm();
-  const ringTex = canvasTexture(256, 256, (g, w, h) => {
-    g.strokeStyle = '#c4006a'; g.lineWidth = 10; g.beginPath(); g.arc(w / 2, h / 2, w / 2 - 12, 0, Math.PI * 2); g.stroke();
-    g.fillStyle = '#c4006a';
-    for (const sx of [-1, 1]) { g.beginPath(); g.ellipse(w / 2 + sx * 28, h / 2 + 8, 17, 38, sx * 0.15, 0, Math.PI * 2); g.fill(); }
-  });
-  standMark = quad([[e[0] + 260, e[1] - 260, C - 5], [e[0] - 260, e[1] - 260, C - 5], [e[0] - 260, e[1] + 260, C - 5], [e[0] + 260, e[1] + 260, C - 5]],
-    new THREE.MeshBasicMaterial({ map: ringTex, transparent: true, depthWrite: false, opacity: 0.85 }));
-  room.add(standMark);
+  // the sun comes in low through the window and lands on the rug
+  sun.target.position.copy(L(3300, 1500, C));
+  sun.position.copy(L(5600, -2200, -1200));
 }
-let standMark = null;
+const ringTex = canvasTexture(256, 256, (g, w, h) => {
+  g.strokeStyle = '#c4006a'; g.lineWidth = 10; g.beginPath(); g.arc(w / 2, h / 2, w / 2 - 12, 0, Math.PI * 2); g.stroke();
+  g.fillStyle = '#c4006a';
+  for (const sx of [-1, 1]) { g.beginPath(); g.ellipse(w / 2 + sx * 28, h / 2 + 8, 17, 38, sx * 0.15, 0, Math.PI * 2); g.fill(); }
+});
+const standMark = new THREE.Mesh(new THREE.PlaneGeometry(520, 520), new THREE.MeshBasicMaterial({ map: ringTex, transparent: true, depthWrite: false, opacity: 0.85 }));
+standMark.rotation.x = -Math.PI / 2;
+scene.add(standMark);
 
 // ---------------------------------------------------------------- stickers ---
 const stickerGroup = new THREE.Group(); scene.add(stickerGroup);
@@ -491,6 +614,10 @@ function setStickers(canvases, Wmm) {
     stickerGroup.add(mesh);
     return mesh;
   });
+  buildReveal(Wmm);
+}
+function placeStickers(Wmm) {           // size change: same artwork, bigger or smaller on the wall
+  stickerMeshes.forEach((m, i) => { const g = quad(stickerCorners(ORDER[i], Wmm, 0.6), m.material).geometry; m.geometry.dispose(); m.geometry = g; });
   buildReveal(Wmm);
 }
 function buildReveal(Wmm) {
@@ -524,8 +651,8 @@ const camLocal = (s) => { const h = s.r * Math.cos(s.el); return [h * Math.cos(s
 function clampTarget() {
   target.az = Math.min(86 * DEG, Math.max(4 * DEG, target.az));
   target.el = Math.min(80 * DEG, Math.max(2 * DEG, target.el));
-  target.r = Math.min(5200, Math.max(sizeMm() * 1.4, 300, target.r));
-  const maxD = CEIL - 180;
+  target.r = Math.min(ROOM * 1.6, Math.max(sizeMm() * 1.35, 300, target.r));
+  const maxD = Math.max(CEIL - 180, eyeMm()[2] + 600);
   if (target.r * Math.sin(target.el) > maxD) target.r = maxD / Math.sin(target.el);
   const h = target.r * Math.cos(target.el), far = Math.max(Math.cos(target.az), Math.sin(target.az)) * h;
   if (far > ROOM - 250) target.r *= (ROOM - 250) / far;
@@ -534,7 +661,12 @@ function updateSweet() {
   const e = eyeMm(), s = sizeMm();
   sweet = toSph(e);
   lookAt = L(s / 2, s / 2, s / 2);
-  beacon.position.copy(L(...e));
+  const grow = Math.max(1, s / 300);
+  beacon.position.copy(L(...e)); beacon.scale.setScalar(grow);
+  standMark.position.copy(L(e[0], e[1], CEIL - 5)); standMark.scale.setScalar(grow);
+  standMark.visible = e[2] < CEIL - 300;
+  const need = Math.min(20000, Math.max(5000, Math.ceil((e[0] + 1800) / 1000) * 1000));
+  if (need !== ROOM) { ROOM = need; buildRoom(); }
   // how wide the cube looks from the sweet spot, to frame it on any screen
   const ce = new THREE.Vector3(s / 2, s / 2, s / 2), ev = new THREE.Vector3(...e), axis = ce.clone().sub(ev).normalize();
   let a = 0;
@@ -561,7 +693,8 @@ function updateCamera() {
   const p = camLocal(state), e = eyeMm();
   camera.position.copy(L(...p)); camera.up.set(0, 1, 0); camera.lookAt(lookAt);
   const dist = Math.hypot(p[0] - e[0], p[1] - e[1], p[2] - e[2]);
-  beacon.visible = dist > 140;
+  beacon.visible = dist > 140 * Math.max(1, sizeMm() / 300);
+  if (contents) contents.visible = p[2] < CEIL - 20;      // under the floor (huge stickers): see through it
   updateMeter(p, dist);
 }
 const ringLen = 2 * Math.PI * 17;
@@ -697,22 +830,24 @@ function showSetInfo(e) {
   $('setTitle').innerHTML = `<span class="n">${e.num}</span>`; $('setTitle').append(e.title);
   $('setFamily').textContent = e.familyLabel;
   $('setOrn').innerHTML = ornHtml(e.ornament); $('setOrn').setAttribute('aria-label', `Ornament ${e.ornament} of 10`);
-  $('setBlurb').textContent = e.blurb; $('setPrint').textContent = e.print;
+  $('setBlurb').textContent = e.blurb; $('setPrint').textContent = `${fit.size} × ${fit.size} cm each. ${e.print}`;
   document.querySelectorAll('.set').forEach((el) => el.setAttribute('aria-pressed', String(el.id === 'card-' + e.index)));
   const card = $('card-' + e.index); if (card) card.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
-function cacheKey(i) { return `${i}|${fit.size}|${fit.ceil}|${fit.eye}|${fit.dist}`; }
-function generate(i) {
+function cacheKey(i) { return `${i}|${fit.ratio.toFixed(3)}|${fit.angle.toFixed(2)}`; }
+function generate(i) {              // artwork for the current viewpoint, in canonical units
   const key = cacheKey(i);
   if (cache.has(key)) { const v = cache.get(key); cache.delete(key); cache.set(key, v); return v; }
-  const e = CATALOG[i];
-  const built = buildSet(e, { size: sizeMm(), eye: eyeMm() });
-  const svgs = stickerFiles(e, built);
-  const v = { built, svgs };
+  const v = { built: buildSet(CATALOG[i], { size: S, eye: canonEye() }) };
   cache.set(key, v);
-  while (cache.size > 6) cache.delete(cache.keys().next().value);
+  while (cache.size > 8) cache.delete(cache.keys().next().value);
   return v;
 }
+function filesAt(i) {               // the same artwork at the chosen print size
+  const { built } = generate(i);
+  return stickerFiles(CATALOG[i], { ...built, Wmm: (built.W * sizeMm()) / S, eye: eyeMm() });
+}
+let raster = { key: '', canvases: null }, currentW = 0;
 function rasterize(svgText) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(new Blob([svgText], { type: 'image/svg+xml' }));
@@ -730,10 +865,16 @@ async function selectSet(i, { keepHash = false } = {}) {
   await new Promise((r) => setTimeout(r, 16));          // let the panel update before the heavy work
   if (my !== token) return;
   try {
-    const { built, svgs } = generate(i);
-    const canvases = await Promise.all(ORDER.map((n) => rasterize(svgs[n])));
-    if (my !== token) return;
-    setStickers(canvases, built.Wmm);
+    const key = cacheKey(i), { built } = generate(i);
+    let canvases = raster.key === key ? raster.canvases : null;
+    if (!canvases) {
+      const svgs = stickerFiles(e, { ...built, Wmm: built.W, eye: canonEye() });
+      canvases = await Promise.all(ORDER.map((n) => rasterize(svgs[n])));
+      if (my !== token) return;
+      raster = { key, canvases };
+    }
+    currentW = built.W;
+    setStickers(canvases, (built.W * sizeMm()) / S);
     dirty = true;
     store.set('set', e.slug);
     if (!keepHash) { try { history.replaceState(null, '', '#' + e.slug); } catch (_) {} }
@@ -745,36 +886,55 @@ async function selectSet(i, { keepHash = false } = {}) {
 window.addEventListener('hashchange', () => { const i = CATALOG.findIndex((e) => e.slug === location.hash.slice(1)); if (i >= 0 && i !== current) selectSet(i, { keepHash: true }); });
 
 // ------------------------------------------------------------ size & room ---
-const inputs = { size: $('inSize'), ceil: $('inCeil'), eye: $('inEye'), dist: $('inDist') };
+const inputs = { size: $('inSize'), ceil: $('inCeil'), ratio: $('inRatio'), angle: $('inAngle') };
+const cm = (v) => Math.round(v / 10);
+function standText() {
+  const e = eyeMm(), above = fit.ceil - cm(e[2]);
+  return { e, above, text: above > 0 ? `stand ${cm(e[0])} cm out from each wall with your eyes ${above} cm above the floor`
+    : `the sweet spot is ${cm(e[0])} cm out from each wall and ${cm(e[2])} cm below the ceiling` };
+}
 function syncFitUI() {
-  const mx = maxSize();
-  inputs.size.max = String(Math.min(120, mx));
-  if (fit.size > mx) fit.size = mx;
+  fit.ratio = Math.max(fit.ratio, minRatio(fit.angle));
   for (const k in inputs) inputs[k].value = String(fit[k]);
   $('outSize').textContent = `${fit.size} cm`; $('outCeil').textContent = `${fit.ceil} cm`;
-  $('outEye').textContent = `${fit.eye} cm`; $('outDist').textContent = `${fit.dist} cm`;
+  $('outRatio').textContent = `${fit.ratio.toFixed(1)}×`; $('outAngle').textContent = `${Math.round(fit.angle)}°`;
   $('setSize').textContent = `${fit.size} cm`;
-  $('fitSummary').innerHTML = '';
-  $('fitSummary').append(
-    Object.assign(document.createElement('strong'), { textContent: `Three ${fit.size} × ${fit.size} cm stickers. ` }),
-    `Stand ${fit.dist} cm out from each wall with your eyes ${fit.eye} cm above the floor (${fit.ceil - fit.eye} cm below the ceiling).`);
+  if (current >= 0) $('setPrint').textContent = `${fit.size} × ${fit.size} cm each. ${CATALOG[current].print}`;
+  const { e, above, text } = standText();
+  $('fitSummary').textContent = '';
+  $('fitSummary').append(Object.assign(document.createElement('strong'), { textContent: `Three ${fit.size} × ${fit.size} cm stickers: ` }), text[0].toUpperCase() + text.slice(1) + '.');
   const w = $('fitWarn');
-  if (mx < 120) { w.hidden = false; w.textContent = `The cube has to stay closer to the corner than you are, so this room allows stickers up to ${mx} cm. Stand farther back or lower your eyes for bigger ones.`; }
-  else w.hidden = true;
+  w.hidden = !(above < 60 || above > 210);
+  if (above <= 0) w.textContent = `That's ${-above} cm under the floor. The preview lets you look from there anyway; a real room would need a ceiling of about ${cm(e[2]) + 160} cm, or a smaller size or closer viewing distance.`;
+  else if (above < 60) w.textContent = `Your eyes would be only ${above} cm off the floor: lie down, or pick a smaller size or a closer viewing distance.`;
+  else if (above > 210) w.textContent = `That's ${above} cm off the floor: you'd need a ladder or a mezzanine. Try a larger size or a farther viewing distance.`;
 }
 let regenTimer = 0;
-function onFitChange(rebuildRoom) {
-  syncFitUI(); store.set('fit', fit);
-  if (rebuildRoom) { CEIL = fit.ceil * 10; buildRoom(); }
-  updateSweet(); clampTarget(); layout();
-  if (!wander) { Object.assign(target, sweet); glideRate = 6; }
-  clearTimeout(regenTimer);
-  regenTimer = setTimeout(() => selectSet(current, { keepHash: true }), 220);
+const saveFit = () => store.set('fit2', fit);
+function onSize() {                 // scale only: no redraw, camera stays where it is
+  syncFitUI(); saveFit(); updateSweet();
+  if (currentW) placeStickers((currentW * sizeMm()) / S);
+  clampTarget(); dirty = true; refreshExportSummary();
 }
-inputs.size.addEventListener('input', () => { fit.size = +inputs.size.value; onFitChange(false); });
-inputs.ceil.addEventListener('input', () => { fit.ceil = +inputs.ceil.value; onFitChange(true); });
-inputs.eye.addEventListener('input', () => { fit.eye = +inputs.eye.value; onFitChange(true); });
-inputs.dist.addEventListener('input', () => { fit.dist = +inputs.dist.value; onFitChange(true); });
+function onCeil() { CEIL = fit.ceil * 10; syncFitUI(); saveFit(); buildRoom(); updateSweet(); clampTarget(); dirty = true; }
+function onView() {                 // new viewpoint: glide there and redraw the artwork for it
+  syncFitUI(); saveFit(); updateSweet(); layout();
+  if (!wander) { Object.assign(target, sweet); glideRate = 6; }
+  clampTarget();
+  clearTimeout(regenTimer);
+  regenTimer = setTimeout(() => selectSet(current, { keepHash: true }), 150);
+}
+inputs.size.addEventListener('input', () => { fit.size = +inputs.size.value; onSize(); });
+inputs.ceil.addEventListener('input', () => { fit.ceil = +inputs.ceil.value; onCeil(); });
+inputs.ratio.addEventListener('input', () => { fit.ratio = +inputs.ratio.value; onView(); });
+inputs.angle.addEventListener('input', () => { fit.angle = +inputs.angle.value; onView(); });
+$('btnRemix').addEventListener('click', () => {
+  fit.angle = Math.round(22 + Math.random() * 40);
+  const lo = minRatio(fit.angle) + 0.2;
+  fit.ratio = Math.round((lo + Math.random() * (9 - lo)) * 10) / 10;
+  onView();
+});
+$('btnResetView').addEventListener('click', () => { Object.assign(fit, DEFAULT_VIEW); onView(); });
 
 // ------------------------------------------------------------------ export ---
 let downloads = null;
@@ -838,11 +998,11 @@ async function saveFile(filename, data) {
 }
 function readme() {
   const e = CATALOG[current];
-  return `${e.num} ${e.title} (${e.familyLabel})\n\n${e.blurb}\n\nSticker size: ${fit.size} x ${fit.size} cm each. Print every SVG at 100% (actual size).\n${e.print}\n\nInstalling (ceiling corner):\n- The corner of each square goes exactly into the room corner; layout.svg shows which.\n- sticker-ceiling: on the ceiling. sticker-left-wall / sticker-right-wall: on the wall to your left / right as you face the corner.\n\nSweet spot: stand ${fit.dist} cm out from each wall, eyes ${fit.eye} cm above the floor\n(${fit.ceil - fit.eye} cm below a ${fit.ceil} cm ceiling). From there the stickers read as one solid object.\n\nMade with Corner Studio.\n`;
+  return `${e.num} ${e.title} (${e.familyLabel})\n\n${e.blurb}\n\nSticker size: ${fit.size} x ${fit.size} cm each. Print every SVG at 100% (actual size).\n${e.print}\n\nInstalling (ceiling corner):\n- The corner of each square goes exactly into the room corner; layout.svg shows which.\n- sticker-ceiling: on the ceiling. sticker-left-wall / sticker-right-wall: on the wall to your left / right as you face the corner.\n\nSweet spot (${fit.ceil} cm ceiling): ${standText().text}. From there the stickers read as one solid object.\n\nMade with Corner Studio.\n`;
 }
 function exportFiles(which) {
   if (current < 0) return;
-  const { svgs } = generate(current), base = fileBase();
+  const svgs = filesAt(current), base = fileBase();
   if (which === 'zip') {
     saveFile(`${base}.zip`, zip([
       [`${base}_ceiling.svg`, svgs.ceiling], [`${base}_left-wall.svg`, svgs['left-wall']], [`${base}_right-wall.svg`, svgs['right-wall']],
@@ -875,7 +1035,6 @@ function frame(now) {
 
 // ------------------------------------------------------------------- start ---
 function start() {
-  if (fit.size > maxSize()) fit.size = maxSize();
   syncFitUI();
   buildRoom();
   updateSweet();

@@ -868,11 +868,12 @@ function orbs(v, r) {
   const balls = [];
   for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) for (let k = 0; k < N; k++) if (i + j + k < N) balls.push([i, j, k]);
   balls.sort((a, b) => len(sub(sc.eye, a.map((x) => (2 * x + 1) * rad))) > len(sub(sc.eye, b.map((x) => (2 * x + 1) * rad))) ? -1 : 1);
-  const up = [0, 0, -1];
+  const up = [0, 0, -1], seed0 = Math.floor(r() * 1e9);
   for (const b of balls) {
     const c = b.map((x) => (2 * x + 1) * rad), rr = rad * 0.97;
     const t = (b[0] + b[1] + b[2]) / Math.max(1, N - 1);
-    const base = v.colors ? col(v.colors[Math.floor(r() * v.colors.length)]) : ramp(v.ramp, t);
+    const rb = rng(seed0 + b[0] * 7919 + b[1] * 104729 + b[2] * 1299709);   // per ball: draw order can't reshuffle colours
+    const base = v.colors ? col(v.colors[Math.floor(rb() * v.colors.length)]) : ramp(v.ramp, t);
     for (const sl of [0, 1, 2]) {            // shadow silhouettes, one per light
       const L = norm(sc.shadows[sl][0]); const [, e1, e2] = basis(L);
       const disc = Array.from({ length: 20 }, (_, k) => addv(c, addv(mul(e1, rr * Math.cos((k * Math.PI) / 10)), mul(e2, rr * Math.sin((k * Math.PI) / 10)))));
@@ -887,7 +888,7 @@ function orbs(v, r) {
         const R = sub(mul(n, 2 * dot(n, V)), V);
         const sky = dot(R, up);
         let k = sky > 0.08 ? 0.75 + 0.5 * sky : sky > -0.08 ? 0.25 : 0.42 - 0.3 * sky;
-        if (v.finish === 'disco') k *= 0.55 + r() * 0.9;
+        if (v.finish === 'disco') k *= 0.55 + rb() * 0.9;
         rgb = clampRgb(base.map((x) => x * k + (sky > 0.08 ? 60 * sky : 0)));
         const h = norm(addv(sc.light, V));
         const s = Math.pow(Math.max(0, dot(n, h)), 40) * 255;
@@ -1182,7 +1183,7 @@ const FAMILIES = [
 ];
 
 const PRINT = {
-  square: 'Prints as three 30 cm squares; cut on the edge.',
+  square: 'Square stickers: cut on the edge.',
   contour: 'Clear background: print on clear vinyl, or contour-cut around the shape.',
 };
 

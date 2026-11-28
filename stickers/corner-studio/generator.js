@@ -504,10 +504,15 @@ const GRAPHIC = {
     d(rect(S * 0.05, S * 0.05, S * 0.95, S * 0.95), 1);
     for (const [i, j] of lay) d(circle(g[i], g[j], S * 0.085, 32), ax === 1 && i === 1 ? 2 : 0);
   },
-  tiles(d, ax, r) {
+  tiles(d, ax, r) {                  // a patchwork of glazed tiles in random sizes
     d(rect(0, 0, S, S), 'grout');
-    const n = 4, t = S / n, gap = S * 0.02;
-    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) d(rect(i * t + gap, j * t + gap, (i + 1) * t - gap, (j + 1) * t - gap), Math.floor(r() * 5));
+    const gap = S * 0.012;
+    const split = (u0, w0, u1, w1, depth) => {
+      if (depth >= 4 || (depth >= 2 && r() < 0.35) || u1 - u0 < S * 0.16 || w1 - w0 < S * 0.16) { d(rect(u0 + gap, w0 + gap, u1 - gap, w1 - gap), Math.floor(r() * 5)); return; }
+      if (u1 - u0 >= w1 - w0) { const m = u0 + (u1 - u0) * (0.3 + 0.4 * r()); split(u0, w0, m, w1, depth + 1); split(m, w0, u1, w1, depth + 1); }
+      else { const m = w0 + (w1 - w0) * (0.3 + 0.4 * r()); split(u0, w0, u1, m, depth + 1); split(u0, m, u1, w1, depth + 1); }
+    };
+    split(0, 0, S, S, 0);
   },
   diagonal(d) {
     const b = S / 7;
@@ -1516,7 +1521,7 @@ const FAMILIES = [
     { name: 'Checkmate', blurb: 'A 4 × 4 checkerboard on every face.', pattern: 'checker', tones: ['#f4f2ee', '#b2b0ac', '#d6d4d0'], colors: ['#22201e'] },
     { name: 'Nesting Squares', blurb: 'Concentric squares stepping in on each face, like a Josef Albers study.', pattern: 'frames', tones: ['#f2c14e', '#c8541a', '#e8874a'], colors: ['#7a2e14'] },
     { name: 'Dice Corner', blurb: 'A giant die showing four, five and six.', pattern: 'pips', tones: ['#f6f4ef', '#b9b6b0', '#dcd9d3'], colors: ['#1e1d1b', '#f6f4ef', '#c42a2a'] },
-    { name: 'Mosaic Cube', blurb: 'Sixteen glazed tiles per face in terracotta, sage, mustard and teal, set in cream grout.', pattern: 'tiles', tones: ['#efe7d6', '#efe7d6', '#efe7d6'], grout: '#e6dcc8', colors: ['#c4633a', '#7e8a78', '#d9a441', '#2f5a6a', '#b4532e'], gloss: 0.25 },
+    { name: 'Mosaic Cube', blurb: 'A patchwork of glazed tiles in every size, terracotta, sage, mustard and teal, set in cream grout.', pattern: 'tiles', tones: ['#efe7d6', '#efe7d6', '#efe7d6'], grout: '#e6dcc8', colors: ['#c4633a', '#7e8a78', '#d9a441', '#2f5a6a', '#b4532e'], gloss: 0.25 },
     { name: 'Hazard Stripe', blurb: 'Diagonal warning stripes in black and yellow.', pattern: 'diagonal', tones: ['#f4c430', '#b88f1a', '#dcae26'], colors: ['#1a1a18'] },
     { name: 'Bauhaus Block', blurb: 'Circle, triangle and square in primary colours: one per face.', pattern: 'bauhaus', tones: ['#f2ede0', '#b5afa2', '#d8d2c4'], colors: ['#d8342a', '#f2c230', '#2456a8', '#1c1b19'] },
     { name: 'Op-Art Target', blurb: 'Ten concentric rings per face, black on white.', pattern: 'rings', tones: ['#f6f6f4', '#b6b6b4', '#dadad8'], colors: ['#141414'] },

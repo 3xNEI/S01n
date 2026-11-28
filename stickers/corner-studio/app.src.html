@@ -1,0 +1,905 @@
+<title>Corner Studio</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+/* Layout: a full-bleed WebGL living room; frosted panels float on its edges.
+   Phones dock the controls along the bottom, laptops along the left, and the
+   3D view is re-centred into whatever space the panels leave free. */
+:root {
+  --stage: #cfcac3;
+  --panel: rgba(251, 250, 249, 0.88);
+  --ink: #18161b;
+  --muted: #5e5963;
+  --line: rgba(24, 22, 27, 0.13);
+  --field: rgba(24, 22, 27, 0.06);
+  --accent: #c4006a;          /* printer's registration magenta: cut lines, sightlines */
+  --accent-soft: rgba(196, 0, 106, 0.11);
+  --accent-ink: #ffffff;
+  --ok: #08784f;
+  --warn: #a14a00;
+  --shadow: 0 8px 28px rgba(30, 22, 30, 0.16);
+  --font-display: "Bricolage Grotesque", "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  --font-ui: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --stage: #151317; --panel: rgba(23, 21, 26, 0.86); --ink: #f3f0f5; --muted: #aca5b1;
+    --line: rgba(255, 255, 255, 0.13); --field: rgba(255, 255, 255, 0.07);
+    --accent: #ff5aa9; --accent-soft: rgba(255, 90, 169, 0.16); --accent-ink: #1d0612;
+    --ok: #43d49e; --warn: #ffb35a; --shadow: 0 8px 28px rgba(0, 0, 0, 0.4);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --stage: #151317; --panel: rgba(23, 21, 26, 0.86); --ink: #f3f0f5; --muted: #aca5b1;
+  --line: rgba(255, 255, 255, 0.13); --field: rgba(255, 255, 255, 0.07);
+  --accent: #ff5aa9; --accent-soft: rgba(255, 90, 169, 0.16); --accent-ink: #1d0612;
+  --ok: #43d49e; --warn: #ffb35a; --shadow: 0 8px 28px rgba(0, 0, 0, 0.4);
+  color-scheme: dark;
+}
+
+html, body { height: 100%; }
+[hidden] { display: none !important; }
+body { margin: 0; overflow: hidden; background: var(--stage); color: var(--ink); font: 400 14px/1.45 var(--font-ui); -webkit-font-smoothing: antialiased; }
+#stage { position: fixed; inset: 0; }
+#view { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; outline: none; }
+#view.dragging { cursor: grabbing; }
+#view:focus-visible { box-shadow: inset 0 0 0 3px var(--accent); }
+
+.ui {
+  position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: max(12px, env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-bottom, 0px));
+  pointer-events: none;
+}
+.panel {
+  pointer-events: auto; background: var(--panel);
+  -webkit-backdrop-filter: blur(16px) saturate(1.25); backdrop-filter: blur(16px) saturate(1.25);
+  border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow);
+}
+button, input { font: inherit; color: inherit; }
+
+/* top bar */
+.top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.brand { padding: 9px 13px 10px; min-width: 0; flex: 0 1 auto; }
+.brand h1 { margin: 0; font: 800 21px/1 var(--font-display); letter-spacing: -0.015em; }
+.brand p { margin: 5px 0 0; font-size: 10.5px; font-weight: 600; letter-spacing: 0.09em; text-transform: uppercase; color: var(--muted); }
+.meter { display: flex; align-items: center; gap: 10px; padding: 8px 12px 8px 9px; min-width: 0; flex: 0 1 auto; }
+.ring-wrap { position: relative; width: 40px; height: 40px; flex: none; }
+.ring { width: 40px; height: 40px; transform: rotate(-90deg); }
+.ring circle { fill: none; stroke-width: 3.4; }
+.ring .track { stroke: var(--line); }
+.ring .val { stroke: var(--accent); stroke-linecap: round; transition: stroke 0.3s; }
+.ring-num { position: absolute; inset: 0; display: grid; place-items: center; font: 500 11px/1 var(--font-mono); font-variant-numeric: tabular-nums; }
+.meter-text { display: grid; gap: 1px; min-width: 0; }
+.meter-text strong { font-size: 13px; font-weight: 600; white-space: nowrap; }
+.meter-pos { font: 500 11.5px/1.3 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
+.meter-legend { font-size: 9.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+.meter.locked .val { stroke: var(--ok); }
+.meter.locked strong { color: var(--ok); }
+
+/* dock */
+.dock { display: grid; gap: 10px; padding: 12px; min-width: 0; max-height: 58%; overflow-y: auto; overscroll-behavior: contain; }
+.sethead { display: grid; grid-template-columns: auto 1fr auto auto; gap: 8px; align-items: center; min-width: 0; }
+.sethead .t { min-width: 0; }
+.sethead h2 { margin: 0; font: 700 17px/1.2 var(--font-display); letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sethead h2 .n { font: 500 12px/1 var(--font-mono); color: var(--accent); margin-right: 6px; vertical-align: 2px; }
+.sethead .meta { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; }
+.orn { display: inline-flex; gap: 2px; }
+.orn i { width: 6px; height: 6px; border-radius: 1.5px; background: var(--line); }
+.orn i.on { background: var(--accent); }
+.icon-btn { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--line); background: transparent; cursor: pointer; }
+.icon-btn svg { width: 16px; height: 16px; }
+.icon-btn:hover { border-color: var(--accent); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 40px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--line); background: transparent; font-size: 13.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.btn svg { width: 16px; height: 16px; flex: none; }
+.btn:hover { border-color: var(--accent); }
+.btn:focus-visible, .icon-btn:focus-visible, .set:focus-visible, .chip:focus-visible, .tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.btn:disabled { opacity: 0.5; cursor: progress; }
+.actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+
+.tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; padding: 3px; border-radius: 11px; background: var(--field); }
+.tab { min-height: 32px; border: 0; border-radius: 8px; background: transparent; font-size: 13px; font-weight: 600; color: var(--muted); cursor: pointer; }
+.tab[aria-selected="true"] { background: var(--panel); color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
+.pane { display: grid; gap: 10px; min-width: 0; }
+.blurb { margin: 0; font-size: 13px; color: var(--muted); }
+.note { margin: 0; font-size: 12px; display: flex; gap: 6px; align-items: baseline; }
+.note::before { content: ""; width: 7px; height: 7px; border-radius: 1px; border: 1.5px dashed var(--accent); flex: none; transform: translateY(1px); }
+.reveal-note { margin: 0; font-size: 12px; color: var(--accent); }
+
+.chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -12px; padding: 0 12px; }
+.chips::-webkit-scrollbar, .sets::-webkit-scrollbar { display: none; }
+.chip { flex: none; min-height: 30px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--line); background: transparent; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.chip[aria-pressed="true"] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+.chip.shuffle { border-style: dashed; color: var(--accent); border-color: var(--accent); }
+.sets { display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; margin: 0 -12px; padding: 0 12px 2px; }
+.set { flex: 0 0 auto; scroll-snap-align: start; display: grid; gap: 4px; width: 138px; padding: 8px 11px 9px; text-align: left; border-radius: 10px; border: 1px solid var(--line); background: transparent; cursor: pointer; }
+.set .num { font: 500 11px/1 var(--font-mono); color: var(--accent); }
+.set .name { font-size: 13px; font-weight: 600; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.set .fam { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.set[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+
+.field { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: center; }
+.field label { font-size: 12.5px; font-weight: 600; }
+.field output { font: 500 12px var(--font-mono); font-variant-numeric: tabular-nums; color: var(--accent); }
+.field input[type="range"] { grid-column: 1 / -1; width: 100%; accent-color: var(--accent); margin: 2px 0 0; height: 24px; }
+.field small { grid-column: 1 / -1; font-size: 11px; color: var(--muted); }
+.fit-summary { margin: 0; font-size: 12.5px; padding: 9px 11px; border-radius: 10px; background: var(--field); }
+.fit-summary strong { font-weight: 600; }
+.warn { margin: 0; font-size: 12px; color: var(--warn); }
+.export-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.export-grid .wide { grid-column: 1 / -1; }
+.status { margin: 0; min-height: 1.4em; font-size: 12px; color: var(--muted); }
+.hint { margin: 0; font-size: 11.5px; color: var(--muted); }
+.hint kbd { font: 500 10.5px var(--font-mono); padding: 0 4px; border: 1px solid var(--line); border-radius: 4px; }
+.dock.collapsed .tabs, .dock.collapsed .pane, .dock.collapsed .hint { display: none; }
+.collapse svg { transition: transform 0.2s; }
+.dock.collapsed .collapse svg { transform: rotate(180deg); }
+
+@media (max-height: 720px) and (max-width: 899px) { .hint { display: none; } .blurb { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } }
+@media (max-width: 480px) {
+  .brand p { display: none; }
+  .brand { padding: 11px 12px; align-self: stretch; display: flex; align-items: center; }
+  .brand h1 { font-size: 18px; }
+  .meter { gap: 8px; padding-right: 10px; }
+  .meter-legend { font-size: 8.5px; letter-spacing: 0.06em; }
+  .btn { font-size: 13px; gap: 5px; padding: 0 6px; }
+}
+@media (min-width: 900px) and (min-height: 560px) {
+  .ui { justify-content: flex-start; gap: 14px; padding-block: max(18px, env(safe-area-inset-top, 0px)) max(18px, env(safe-area-inset-bottom, 0px)); padding-left: max(20px, env(safe-area-inset-left, 0px)); padding-right: max(20px, env(safe-area-inset-right, 0px)); }
+  .brand h1 { font-size: 24px; }
+  .dock { width: 360px; flex: 0 1 auto; min-height: 0; max-height: none; align-self: flex-start; padding: 16px; gap: 12px; }
+  .sethead h2 { font-size: 20px; }
+  .collapse { display: none; }
+  .chips { flex-wrap: wrap; overflow: visible; margin: 0; padding: 0; }
+  .sets { flex-direction: column; overflow-y: auto; overflow-x: hidden; max-height: 300px; margin: 0; padding: 0 2px 0 0; scrollbar-width: thin; scroll-snap-type: none; }
+  .set { width: auto; grid-template-columns: 34px 1fr auto; align-items: center; gap: 2px 8px; padding: 8px 11px; }
+  .set .fam { grid-column: 2; }
+  .set .orn { grid-column: 3; grid-row: 1 / span 2; }
+}
+@media (prefers-reduced-motion: reduce) { .ring .val, .collapse svg { transition: none; } }
+</style>
+
+<div id="stage"><canvas id="view" tabindex="0" aria-label="3D living room corner with anamorphic stickers. Drag to move your viewpoint, scroll or pinch to step closer."></canvas></div>
+
+<div class="ui">
+  <header class="top">
+    <div class="brand panel"><h1>Corner Studio</h1><p>Anamorphic corner stickers</p></div>
+    <div class="meter panel" id="meter" role="status" aria-live="polite">
+      <div class="ring-wrap">
+        <svg class="ring" viewBox="0 0 40 40" aria-hidden="true"><circle class="track" cx="20" cy="20" r="17"></circle><circle class="val" id="ringVal" cx="20" cy="20" r="17" stroke-dasharray="0 107"></circle></svg>
+        <span class="ring-num" id="ringNum">0</span>
+      </div>
+      <div class="meter-text">
+        <strong id="meterLabel">Finding the sweet spot</strong>
+        <span class="meter-pos" id="meterPos">-- · -- · -- cm</span>
+        <span class="meter-legend">left wall · right wall · ceiling</span>
+      </div>
+    </div>
+  </header>
+
+  <aside class="dock panel" id="dock">
+    <div class="sethead">
+      <button class="icon-btn" id="prevSet" type="button" aria-label="Previous set"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <div class="t">
+        <h2 id="setTitle"><span class="n">001</span>Maze Cube</h2>
+        <div class="meta"><span id="setFamily">Mazes</span><span class="orn" id="setOrn" aria-label="Ornament level"></span><span id="setSize">30 cm</span></div>
+      </div>
+      <button class="icon-btn" id="nextSet" type="button" aria-label="Next set"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button class="icon-btn collapse" id="collapse" type="button" aria-label="Hide controls" aria-expanded="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 6l5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    </div>
+    <div class="actions">
+      <button class="btn primary" id="btnSweet" type="button" title="Glide to the sweet spot (S)"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.2" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="8" cy="8" r="1.7" fill="currentColor"/><path d="M8 0v3M8 13v3M0 8h3M13 8h3" stroke="currentColor" stroke-width="1.6"/></svg>Sweet spot</button>
+      <button class="btn" id="btnWander" type="button" aria-pressed="false" title="Walk a loop through the sweet spot (W)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8c2-5 4-5 6 0s4 5 6 0" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>Wander</button>
+      <button class="btn" id="btnReveal" type="button" aria-pressed="false" title="Outline the flat stickers and the cube they imitate (R)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5l6 3.4v6.2l-6 3.4-6-3.4V4.9z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2.2 1.6"/></svg>Reveal</button>
+    </div>
+    <div class="tabs" role="tablist" aria-label="Panels">
+      <button class="tab" role="tab" id="tab-sets" aria-controls="pane-sets" aria-selected="true" type="button">Sets</button>
+      <button class="tab" role="tab" id="tab-fit" aria-controls="pane-fit" aria-selected="false" type="button">Size &amp; room</button>
+      <button class="tab" role="tab" id="tab-export" aria-controls="pane-export" aria-selected="false" type="button">Export</button>
+    </div>
+
+    <section class="pane" id="pane-sets" role="tabpanel" aria-labelledby="tab-sets">
+      <p class="blurb" id="setBlurb">Generating the stickers…</p>
+      <p class="note" id="setPrint"></p>
+      <p class="reveal-note" id="revealNote" hidden>Magenta outlines are the three flat stickers. The dashed box is the cube they imitate, and the floor ring marks where to stand.</p>
+      <div class="chips" id="chips" role="group" aria-label="Filter by family"></div>
+      <nav class="sets" id="sets" aria-label="Sticker sets"></nav>
+    </section>
+
+    <section class="pane" id="pane-fit" role="tabpanel" aria-labelledby="tab-fit" hidden>
+      <div class="field"><label for="inSize">Sticker size</label><output id="outSize" for="inSize">30 cm</output>
+        <input type="range" id="inSize" min="10" max="120" step="1" value="30"><small>Edge of each square sticker, which is also the size of the cube.</small></div>
+      <div class="field"><label for="inCeil">Ceiling height</label><output id="outCeil" for="inCeil">250 cm</output>
+        <input type="range" id="inCeil" min="220" max="400" step="1" value="250"></div>
+      <div class="field"><label for="inEye">Eye height</label><output id="outEye" for="inEye">160 cm</output>
+        <input type="range" id="inEye" min="100" max="200" step="1" value="160"><small>About 160 cm standing, 115 cm seated.</small></div>
+      <div class="field"><label for="inDist">Distance from each wall</label><output id="outDist" for="inDist">90 cm</output>
+        <input type="range" id="inDist" min="50" max="300" step="1" value="90"></div>
+      <p class="fit-summary" id="fitSummary"></p>
+      <p class="warn" id="fitWarn" hidden></p>
+    </section>
+
+    <section class="pane" id="pane-export" role="tabpanel" aria-labelledby="tab-export" hidden>
+      <p class="fit-summary" id="exportSummary"></p>
+      <div class="export-grid">
+        <button class="btn primary wide" id="exZip" type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8M4.5 6.8L8 10.3l3.5-3.5M2.5 13.5h11" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>Download all (.zip)</button>
+        <button class="btn" id="exCeiling" type="button">Ceiling .svg</button>
+        <button class="btn" id="exLayout" type="button">Layout sheet .svg</button>
+        <button class="btn" id="exLeft" type="button">Left wall .svg</button>
+        <button class="btn" id="exRight" type="button">Right wall .svg</button>
+      </div>
+      <p class="status" id="exportStatus" role="status" aria-live="polite"></p>
+    </section>
+    <p class="hint" id="hint">Drag to move around · Scroll to step closer · Double-click for the sweet spot</p>
+  </aside>
+</div>
+
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js';
+
+/*__GENERATOR__*/
+
+const $ = (id) => document.getElementById(id);
+const canvas = $('view');
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const coarse = window.matchMedia('(pointer: coarse)').matches;
+const DEG = Math.PI / 180;
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('corner-studio:' + k); return v == null ? d : JSON.parse(v); } catch (_) { return d; } },
+  set(k, v) { try { localStorage.setItem('corner-studio:' + k, JSON.stringify(v)); } catch (_) {} },
+};
+
+if (coarse) $('hint').textContent = 'Drag to move around · Pinch to step closer · Double-tap for the sweet spot';
+else $('hint').innerHTML = 'Drag to move around · Scroll to step closer · Double-click for the sweet spot · <kbd>←</kbd><kbd>↑</kbd><kbd>→</kbd><kbd>↓</kbd> <kbd>S</kbd> <kbd>W</kbd> <kbd>R</kbd> <kbd>[</kbd><kbd>]</kbd>';
+
+// ---------------------------------------------------------------- settings ---
+const fit = Object.assign({ size: 30, ceil: 250, eye: 160, dist: 90 }, store.get('fit', {}));
+const ROOM = 5000;
+let CEIL = fit.ceil * 10;
+function eyeMm() { return [fit.dist * 10, fit.dist * 10, (fit.ceil - fit.eye) * 10]; }
+function sizeMm() { return fit.size * 10; }
+function maxSize() { return Math.max(10, Math.min(fit.dist, fit.ceil - fit.eye) - 8); }
+
+// ---------------------------------------------------------------- renderer ---
+const L = (x, y, d) => new THREE.Vector3(x, -d, -y);   // room (x: from right wall, y: from left wall, d: below ceiling) -> three.js
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); }
+catch (err) { $('setBlurb').textContent = 'This browser could not start 3D graphics (WebGL). Try another browser or turn on hardware acceleration.'; throw err; }
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const MAX_ANISO = renderer.capabilities.getMaxAnisotropy();
+const TEX_RES = Math.min(2048, renderer.capabilities.maxTextureSize);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#d9d4cc');
+const camera = new THREE.PerspectiveCamera(50, 1, 5, 40000);
+
+function canvasTexture(w, h, draw, repeat) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = MAX_ANISO;
+  if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...repeat); }
+  return t;
+}
+const lam = (color, extra = {}) => new THREE.MeshLambertMaterial({ color, ...extra });
+function quad(corners, material, uv = [0, 1, 1, 1, 1, 0, 0, 0]) {
+  const p = corners.map((c) => L(...c));
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute([...p[0].toArray(), ...p[1].toArray(), ...p[2].toArray(), ...p[0].toArray(), ...p[2].toArray(), ...p[3].toArray()], 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute([uv[0], uv[1], uv[2], uv[3], uv[4], uv[5], uv[0], uv[1], uv[4], uv[5], uv[6], uv[7]], 2));
+  g.computeVertexNormals();
+  return new THREE.Mesh(g, material);
+}
+function box(lo, hi, material, { cast = true, receive = true } = {}) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(hi[0] - lo[0], hi[2] - lo[2], hi[1] - lo[1]), material);
+  m.position.copy(L((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2));
+  m.castShadow = cast; m.receiveShadow = receive;
+  return m;
+}
+function cyl(x, y, dTop, h, r0, r1, material, seg = 28, open = false) {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, h, seg, 1, open), material);
+  m.position.copy(L(x, y, dTop + h / 2)); m.castShadow = true; m.receiveShadow = true;
+  return m;
+}
+
+// --------------------------------------------------------------- the room ---
+const lights = new THREE.Group();
+scene.add(lights);
+lights.add(new THREE.HemisphereLight(0xffffff, 0xece6de, 3.1));
+const sun = new THREE.DirectionalLight(0xfff2e0, 1.2);
+sun.castShadow = true;
+sun.shadow.mapSize.set(coarse ? 1024 : 2048, coarse ? 1024 : 2048);
+Object.assign(sun.shadow.camera, { left: -4200, right: 4200, top: 4200, bottom: -4200, near: 100, far: 14000 });
+sun.shadow.bias = -0.0004;
+sun.shadow.radius = 4;
+lights.add(sun, sun.target);
+
+let room = null;
+function wallTexture(base, edges) {
+  return canvasTexture(512, 512, (g, w, h) => {
+    g.fillStyle = base; g.fillRect(0, 0, w, h);
+    for (const [x0, y0, x1, y1, a] of edges) {
+      const grad = g.createLinearGradient(x0 * w, y0 * h, x1 * w, y1 * h);
+      grad.addColorStop(0, `rgba(70,55,40,${a})`); grad.addColorStop(1, 'rgba(70,55,40,0)');
+      g.fillStyle = grad; g.fillRect(0, 0, w, h);
+    }
+  });
+}
+const plankTex = canvasTexture(1024, 1024, (g, w, h) => {
+  const rows = 8; let s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let r = 0; r < rows; r++) {
+    let x = -rnd() * w * 0.6;
+    while (x < w) {
+      const len = w * (0.35 + rnd() * 0.45);
+      g.fillStyle = `hsl(${29 + rnd() * 6}, ${34 + rnd() * 10}%, ${54 + rnd() * 9}%)`;
+      g.fillRect(x, (r * h) / rows, len, h / rows);
+      g.strokeStyle = 'rgba(60,40,20,0.13)';
+      for (let k = 0; k < 7; k++) { const y = (r + rnd()) * (h / rows); g.beginPath(); g.moveTo(x, y); g.bezierCurveTo(x + len * 0.3, y + 3, x + len * 0.6, y - 3, x + len, y); g.stroke(); }
+      g.fillStyle = 'rgba(50,32,18,0.45)'; g.fillRect(x, (r * h) / rows, 2, h / rows);
+      x += len;
+    }
+    g.fillStyle = 'rgba(50,32,18,0.35)'; g.fillRect(0, (r * h) / rows, w, 2);
+  }
+}, [ROOM / 1500, ROOM / 1500]);
+const rugTex = canvasTexture(512, 384, (g, w, h) => {
+  g.fillStyle = '#e9e1d2'; g.fillRect(0, 0, w, h);
+  g.strokeStyle = '#3c3a38'; g.lineWidth = 5;
+  for (let i = -6; i < 14; i++) { g.beginPath(); for (let k = 0; k <= 8; k++) { const x = i * 48 + (k % 2 ? 24 : 0), y = k * 48; k ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke(); }
+  g.strokeStyle = '#c4633a'; g.lineWidth = 14; g.strokeRect(22, 22, w - 44, h - 44);
+  g.fillStyle = 'rgba(255,255,255,0.07)'; for (let k = 0; k < 2500; k++) g.fillRect(Math.random() * w, Math.random() * h, 2, 2);
+});
+const artTex = canvasTexture(320, 240, (g, w, h) => {
+  g.fillStyle = '#efe9dd'; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#d9a441'; g.beginPath(); g.arc(w * 0.68, h * 0.42, 52, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#2f4a5c'; g.beginPath(); g.moveTo(0, h); g.lineTo(w * 0.35, h * 0.45); g.lineTo(w * 0.6, h * 0.8); g.lineTo(w * 0.8, h * 0.55); g.lineTo(w, h); g.fill();
+  g.fillStyle = '#c4633a'; g.fillRect(0, h * 0.86, w, h * 0.14);
+});
+const skyTex = canvasTexture(256, 256, (g, w, h) => {
+  const grad = g.createLinearGradient(0, 0, 0, h); grad.addColorStop(0, '#a9cdeb'); grad.addColorStop(0.65, '#e2eef6'); grad.addColorStop(1, '#f1f3ec');
+  g.fillStyle = grad; g.fillRect(0, 0, w, h);
+  g.fillStyle = 'rgba(110,145,100,0.6)'; g.beginPath(); g.moveTo(0, h * 0.8); for (let x = 0; x <= w; x += 16) g.lineTo(x, h * (0.76 + 0.05 * Math.sin(x * 0.05))); g.lineTo(w, h); g.lineTo(0, h); g.fill();
+});
+const leafTex = canvasTexture(128, 256, (g, w, h) => {
+  g.fillStyle = '#3f7a3a'; g.beginPath(); g.moveTo(w / 2, 4); g.bezierCurveTo(w, h * 0.3, w * 0.9, h * 0.8, w / 2, h - 4); g.bezierCurveTo(w * 0.1, h * 0.8, 0, h * 0.3, w / 2, 4); g.fill();
+  g.strokeStyle = '#8cbf6a'; g.lineWidth = 3; g.beginPath(); g.moveTo(w / 2, 10); g.lineTo(w / 2, h - 10); g.stroke();
+});
+const blobTex = canvasTexture(128, 128, (g, w, h) => { const r = g.createRadialGradient(w / 2, h / 2, 4, w / 2, h / 2, w / 2); r.addColorStop(0, 'rgba(40,28,18,0.5)'); r.addColorStop(1, 'rgba(40,28,18,0)'); g.fillStyle = r; g.fillRect(0, 0, w, h); });
+
+function buildRoom() {
+  if (room) { room.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); scene.remove(room); }
+  room = new THREE.Group();
+  scene.add(room);
+  const C = CEIL, F = (h) => C - h;                // F(height above floor) -> d
+  const walls = [
+    quad([[0, 0, 0], [ROOM, 0, 0], [ROOM, ROOM, 0], [0, ROOM, 0]], lam(0xffffff, { map: wallTexture('#f4f2ee', [[0, 0, 0.03, 0, 0.12], [0, 0, 0, 0.03, 0.12]]) })),
+    quad([[0, 0, 0], [ROOM, 0, 0], [ROOM, 0, C], [0, 0, C]], lam(0xffffff, { map: wallTexture('#efebe5', [[0, 0, 0.025, 0, 0.12], [0, 0, 0, 0.04, 0.12], [0, 1, 0, 0.92, 0.1]]) })),
+    quad([[0, 0, 0], [0, ROOM, 0], [0, ROOM, C], [0, 0, C]], lam(0xffffff, { map: wallTexture('#ece8e1', [[0, 0, 0.025, 0, 0.12], [0, 0, 0, 0.04, 0.12], [0, 1, 0, 0.92, 0.1]]) })),
+  ];
+  for (const w of walls) { w.material.side = THREE.DoubleSide; w.receiveShadow = true; room.add(w); }
+  const floor = quad([[0, 0, C], [ROOM, 0, C], [ROOM, ROOM, C], [0, ROOM, C]], lam(0xffffff, { map: plankTex }));
+  floor.receiveShadow = true; room.add(floor);
+  const trim = lam(0xf7f5f0);
+  room.add(box([0, 0, F(100)], [ROOM, 15, C], trim), box([0, 0, F(100)], [15, ROOM, C], trim));
+  // rug
+  const rug = quad([[3700, 1000, C - 3], [1000, 1000, C - 3], [1000, 2900, C - 3], [3700, 2900, C - 3]], lam(0xffffff, { map: rugTex }));
+  rug.receiveShadow = true; room.add(rug);
+  // sofa against the left wall
+  const fabric = lam(0x7e8a78), cushion = lam(0x8a9784), wood = lam(0x5a3e2a), legs = lam(0x2e221a);
+  room.add(box([1400, 70, F(430)], [3500, 950, F(150)], fabric));
+  room.add(box([1400, 50, F(880)], [3500, 280, F(150)], fabric));
+  room.add(box([1400, 70, F(640)], [1590, 950, F(150)], fabric), box([3310, 70, F(640)], [3500, 950, F(150)], fabric));
+  room.add(box([1600, 280, F(500)], [2445, 930, F(420)], cushion), box([2455, 280, F(500)], [3300, 930, F(420)], cushion));
+  room.add(box([1600, 260, F(840)], [2445, 470, F(500)], cushion), box([2455, 260, F(840)], [3300, 470, F(500)], cushion));
+  const pillow1 = box([1650, 300, F(720)], [2050, 430, F(500)], lam(0xd9a441)); pillow1.rotation.y = 0.18; room.add(pillow1);
+  const pillow2 = box([2900, 300, F(700)], [3260, 420, F(500)], lam(0xc4633a)); pillow2.rotation.y = -0.15; room.add(pillow2);
+  for (const [x, y] of [[1440, 110], [3460, 110], [1440, 910], [3460, 910]]) room.add(box([x - 22, y - 22, F(150)], [x + 22, y + 22, C], legs));
+  // coffee table with books and a vase
+  room.add(box([1900, 1500, F(420)], [3000, 2100, F(385)], wood));
+  for (const [x, y] of [[1940, 1540], [2960, 1540], [1940, 2060], [2960, 2060]]) room.add(box([x - 18, y - 18, F(385)], [x + 18, y + 18, C], wood));
+  room.add(box([2050, 1620, F(470)], [2380, 1860, F(420)], lam(0x2f4a5c)), box([2070, 1640, F(505)], [2360, 1840, F(470)], lam(0xe9e1d2)));
+  room.add(cyl(2700, 1800, F(640), 220, 60, 75, lam(0xe8e2d6)));
+  // bookshelf on the right wall
+  const shelfMat = lam(0xf2efe8);
+  const sy0 = 1500, sy1 = 2500, depth = 330, top = F(1950);
+  room.add(box([0, sy0, top], [depth, sy0 + 25, C], shelfMat), box([0, sy1 - 25, top], [depth, sy1, C], shelfMat), box([0, sy0, top], [depth, sy1, top + 25], shelfMat));
+  const books = [0x2f4a5c, 0xc4633a, 0xd9a441, 0x7e8a78, 0x3a3038, 0xe9e1d2, 0x8a3a2a, 0x4a6a8a];
+  let seed = 3; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let k = 0; k < 5; k++) {
+    const shelfD = C - 80 - k * 375;
+    room.add(box([0, sy0, shelfD], [depth, sy1, shelfD + 22], shelfMat));
+    let y = sy0 + 40;
+    while (y < sy1 - 120) {
+      const wdt = 28 + rnd() * 40, hgt = 200 + rnd() * 110;
+      if (rnd() < 0.12) { y += 60; continue; }
+      room.add(box([20, y, shelfD - hgt], [230 + rnd() * 60, y + wdt, shelfD], lam(books[Math.floor(rnd() * books.length)]), { cast: false }));
+      y += wdt + 3;
+    }
+  }
+  // framed art above the sofa, a print beside the bookshelf
+  room.add(box([1950, 0, F(1900)], [3000, 30, F(1250)], lam(0x2a2522)));
+  room.add(quad([[2960, 32, F(1860)], [1990, 32, F(1860)], [1990, 32, F(1290)], [2960, 32, F(1290)]], lam(0xffffff, { map: artTex })));
+  // window with curtains on the left wall
+  room.add(quad([[4800, 3, F(2250)], [3900, 3, F(2250)], [3900, 3, F(850)], [4800, 3, F(850)]], new THREE.MeshBasicMaterial({ map: skyTex })));
+  const frame = lam(0xfbfaf8);
+  room.add(box([3860, 0, F(2290)], [4840, 45, F(2250)], frame), box([3860, 0, F(850)], [4840, 90, F(810)], frame));
+  room.add(box([3860, 0, F(2250)], [3900, 45, F(850)], frame), box([4800, 0, F(2250)], [4840, 45, F(850)], frame), box([4330, 0, F(2250)], [4370, 35, F(850)], frame));
+  const curtain = lam(0xe9dfcc);
+  room.add(box([3600, 60, F(2380)], [3860, 160, F(20)], curtain), box([4840, 60, F(2380)], [4990, 160, F(20)], curtain));
+  // floor lamp beside the sofa
+  room.add(cyl(3800, 450, F(25), 25, 170, 170, legs), cyl(3800, 450, F(1600), 1575, 14, 14, legs, 12));
+  const shade = new THREE.Mesh(new THREE.CylinderGeometry(170, 230, 320, 32, 1, true), new THREE.MeshLambertMaterial({ color: 0xf6e9cc, emissive: 0xffd9a0, emissiveIntensity: 0.55, side: THREE.DoubleSide }));
+  shade.position.copy(L(3800, 450, F(1700))); room.add(shade);
+  // a plant in the floor corner
+  room.add(cyl(380, 380, F(440), 440, 210, 165, lam(0xb4633a)));
+  const leafMat = new THREE.MeshLambertMaterial({ map: leafTex, alphaTest: 0.5, side: THREE.DoubleSide });
+  for (let k = 0; k < 16; k++) {
+    const leaf = new THREE.Mesh(new THREE.PlaneGeometry(170, 520), leafMat);
+    const a = (k / 16) * Math.PI * 2, tilt = 0.35 + (k % 3) * 0.18;
+    leaf.position.copy(L(380 + Math.cos(a) * 110, 380 + Math.sin(a) * 110, F(640 + (k % 4) * 140)));
+    leaf.rotation.set(0, a, 0); leaf.rotateX(-tilt);
+    room.add(leaf);
+  }
+  // soft contact shadows
+  const blob = (x0, y0, x1, y1) => { const m = quad([[x1, y0, C - 4], [x0, y0, C - 4], [x0, y1, C - 4], [x1, y1, C - 4]], new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false })); room.add(m); };
+  blob(1250, -100, 3650, 1150); blob(1750, 1350, 3150, 2250); blob(150, 150, 620, 620);
+  // light switch and ceiling light
+  room.add(box([0, 1050, F(1260)], [12, 1130, F(1140)], lam(0xfbfaf8), { cast: false }));
+  const lamp = new THREE.Mesh(new THREE.CircleGeometry(190, 48), new THREE.MeshBasicMaterial({ color: 0xfffdf6 }));
+  lamp.position.copy(L(2600, 2600, 3)); lamp.rotation.x = Math.PI / 2; room.add(lamp);
+  // sunlight through the window
+  sun.position.copy(L(5600, -2600, -900));
+  sun.target.position.copy(L(2200, 2200, C));
+  // where to stand
+  const e = eyeMm();
+  const ringTex = canvasTexture(256, 256, (g, w, h) => {
+    g.strokeStyle = '#c4006a'; g.lineWidth = 10; g.beginPath(); g.arc(w / 2, h / 2, w / 2 - 12, 0, Math.PI * 2); g.stroke();
+    g.fillStyle = '#c4006a';
+    for (const sx of [-1, 1]) { g.beginPath(); g.ellipse(w / 2 + sx * 28, h / 2 + 8, 17, 38, sx * 0.15, 0, Math.PI * 2); g.fill(); }
+  });
+  standMark = quad([[e[0] + 260, e[1] - 260, C - 5], [e[0] - 260, e[1] - 260, C - 5], [e[0] - 260, e[1] + 260, C - 5], [e[0] + 260, e[1] + 260, C - 5]],
+    new THREE.MeshBasicMaterial({ map: ringTex, transparent: true, depthWrite: false, opacity: 0.85 }));
+  room.add(standMark);
+}
+let standMark = null;
+
+// ---------------------------------------------------------------- stickers ---
+const stickerGroup = new THREE.Group(); scene.add(stickerGroup);
+const revealGroup = new THREE.Group(); revealGroup.visible = false; scene.add(revealGroup);
+let stickerMeshes = [];
+const ORDER = ['ceiling', 'left-wall', 'right-wall'];
+function stickerCorners(name, W, lift) {      // sticker corners (0,0),(W,0),(W,W),(0,W) -> room points
+  if (name === 'ceiling') return [[W, W, lift], [0, W, lift], [0, 0, lift], [W, 0, lift]];
+  if (name === 'left-wall') return [[W, lift, 0], [0, lift, 0], [0, lift, W], [W, lift, W]];
+  return [[lift, 0, 0], [lift, W, 0], [lift, W, W], [lift, 0, W]];
+}
+function setStickers(canvases, Wmm) {
+  for (const m of stickerMeshes) { m.geometry.dispose(); m.material.map.dispose(); m.material.dispose(); stickerGroup.remove(m); }
+  stickerMeshes = ORDER.map((name, i) => {
+    const tex = new THREE.CanvasTexture(canvases[i]);
+    tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = MAX_ANISO; tex.premultiplyAlpha = true;
+    const mat = new THREE.MeshLambertMaterial({ map: tex, transparent: true, premultipliedAlpha: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const mesh = quad(stickerCorners(name, Wmm, 0.6), mat);
+    mesh.receiveShadow = true; mesh.renderOrder = 2;
+    stickerGroup.add(mesh);
+    return mesh;
+  });
+  buildReveal(Wmm);
+}
+function buildReveal(Wmm) {
+  while (revealGroup.children.length) { const c = revealGroup.children.pop(); c.geometry.dispose(); c.material.dispose(); }
+  const accent = new THREE.Color(getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#c4006a');
+  for (const name of ORDER) {
+    const line = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(stickerCorners(name, Wmm, 1.5).map((c) => L(...c))),
+      new THREE.LineBasicMaterial({ color: accent, depthTest: false, transparent: true }));
+    line.renderOrder = 5; revealGroup.add(line);
+  }
+  const s = sizeMm(), seg = [], pts = [];
+  for (const x of [0, s]) for (const y of [0, s]) for (const d of [0, s]) pts.push([x, y, d]);
+  for (let i = 0; i < 8; i++) for (let j = i + 1; j < 8; j++) if (pts[i].filter((v, k) => v !== pts[j][k]).length === 1) seg.push(L(...pts[i]), L(...pts[j]));
+  const cube = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(seg),
+    new THREE.LineDashedMaterial({ color: accent, dashSize: s / 22, gapSize: s / 32, transparent: true, depthTest: false }));
+  cube.computeLineDistances(); cube.renderOrder = 6; revealGroup.add(cube);
+  const sight = new THREE.Line(new THREE.BufferGeometry().setFromPoints([L(...eyeMm()), L(0, 0, 0)]),
+    new THREE.LineDashedMaterial({ color: accent, dashSize: 30, gapSize: 24, transparent: true, opacity: 0.55, depthTest: false }));
+  sight.computeLineDistances(); sight.renderOrder = 6; revealGroup.add(sight);
+}
+const beacon = new THREE.Group(); scene.add(beacon);
+beacon.add(new THREE.Mesh(new THREE.SphereGeometry(14, 20, 14), new THREE.MeshBasicMaterial({ color: 0xc4006a })),
+  new THREE.Mesh(new THREE.SphereGeometry(42, 24, 16), new THREE.MeshBasicMaterial({ color: 0xc4006a, transparent: true, opacity: 0.18, depthWrite: false })));
+
+// ------------------------------------------------------------------ camera ---
+let sweet = { az: 0, el: 0, r: 1 };
+const state = { az: 0, el: 0, r: 1000 }, target = { az: 0, el: 0, r: 1000 };
+let glideRate = 9, lookAt = new THREE.Vector3(), fitHalfAngle = 18 * DEG;
+const toSph = ([x, y, d]) => { const r = Math.hypot(x, y, d); return { az: Math.atan2(y, x), el: Math.asin(d / r), r }; };
+const camLocal = (s) => { const h = s.r * Math.cos(s.el); return [h * Math.cos(s.az), h * Math.sin(s.az), s.r * Math.sin(s.el)]; };
+function clampTarget() {
+  target.az = Math.min(86 * DEG, Math.max(4 * DEG, target.az));
+  target.el = Math.min(80 * DEG, Math.max(2 * DEG, target.el));
+  target.r = Math.min(5200, Math.max(sizeMm() * 1.4, 300, target.r));
+  const maxD = CEIL - 180;
+  if (target.r * Math.sin(target.el) > maxD) target.r = maxD / Math.sin(target.el);
+  const h = target.r * Math.cos(target.el), far = Math.max(Math.cos(target.az), Math.sin(target.az)) * h;
+  if (far > ROOM - 250) target.r *= (ROOM - 250) / far;
+}
+function updateSweet() {
+  const e = eyeMm(), s = sizeMm();
+  sweet = toSph(e);
+  lookAt = L(s / 2, s / 2, s / 2);
+  beacon.position.copy(L(...e));
+  // how wide the cube looks from the sweet spot, to frame it on any screen
+  const ce = new THREE.Vector3(s / 2, s / 2, s / 2), ev = new THREE.Vector3(...e), axis = ce.clone().sub(ev).normalize();
+  let a = 0;
+  for (const x of [0, s]) for (const y of [0, s]) for (const d of [0, s]) a = Math.max(a, axis.angleTo(new THREE.Vector3(x, y, d).sub(ev)));
+  fitHalfAngle = Math.min(60 * DEG, Math.max(10 * DEG, a * 1.55));
+}
+let free = { x: 0, y: 0, w: 1, h: 1 };
+function layout() {
+  const W = window.innerWidth, H = window.innerHeight;
+  renderer.setSize(W, H, false);
+  const top = document.querySelector('.top').getBoundingClientRect(), dock = $('dock').getBoundingClientRect();
+  let x0 = 0, y0 = top.bottom, x1 = W, y1 = H;
+  if (dock.width < W * 0.6) x0 = dock.right; else y1 = dock.top;
+  free = { x: x0, y: y0, w: Math.max(1, x1 - x0), h: Math.max(1, y1 - y0) };
+  const cx = free.x + free.w / 2, cy = free.y + free.h / 2;
+  const f = (0.5 * Math.min(free.w, free.h * 1.15)) / Math.tan(fitHalfAngle);
+  camera.fov = Math.min(120, Math.max(20, (2 * Math.atan(H / 2 / f)) / DEG));
+  camera.aspect = W / H;
+  camera.setViewOffset(W, H, W / 2 - cx, H / 2 - cy, W, H);   // crops the image plane only: the illusion is untouched
+  camera.updateProjectionMatrix();
+  dirty = true;
+}
+function updateCamera() {
+  const p = camLocal(state), e = eyeMm();
+  camera.position.copy(L(...p)); camera.up.set(0, 1, 0); camera.lookAt(lookAt);
+  const dist = Math.hypot(p[0] - e[0], p[1] - e[1], p[2] - e[2]);
+  beacon.visible = dist > 140;
+  updateMeter(p, dist);
+}
+const ringLen = 2 * Math.PI * 17;
+let lastMeter = '';
+function updateMeter(p, dist) {
+  const err = dist / sweet.r, score = Math.max(0, Math.min(1, 1 - err / 0.5)), pct = Math.round(score * 100);
+  let label = 'Off axis', locked = false;
+  if (err < 0.03) { label = 'Illusion locked'; locked = true; } else if (err < 0.14) label = 'Almost aligned';
+  const pos = `${Math.round(p[1] / 10)} · ${Math.round(p[0] / 10)} · ${Math.round(p[2] / 10)} cm`;
+  const key = pct + label + pos;
+  if (key === lastMeter) return;
+  lastMeter = key;
+  $('ringVal').setAttribute('stroke-dasharray', `${(score * ringLen).toFixed(1)} ${ringLen.toFixed(1)}`);
+  $('ringNum').textContent = pct; $('meterLabel').textContent = label; $('meterPos').textContent = pos;
+  $('meter').classList.toggle('locked', locked);
+}
+
+// ---------------------------------------------------------------- controls ---
+let wander = false, wanderT = 0, pinchStart = 0, lastTap = 0, dirty = true;
+const pointers = new Map();
+function stopWander() { if (!wander) return; wander = false; $('btnWander').setAttribute('aria-pressed', 'false'); }
+function goSweet(rate = 3.2) { stopWander(); Object.assign(target, sweet); glideRate = rate; dirty = true; }
+canvas.addEventListener('pointerdown', (e) => {
+  canvas.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY });
+  canvas.classList.add('dragging'); stopWander(); glideRate = 14;
+  if (pointers.size === 2) { const [a, b] = [...pointers.values()]; pinchStart = Math.hypot(a.x - b.x, a.y - b.y); }
+});
+canvas.addEventListener('pointermove', (e) => {
+  const p = pointers.get(e.pointerId); if (!p) return;
+  const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
+  if (pointers.size === 1) { const k = 0.26 * DEG * (coarse ? 1.15 : 1); target.az -= dx * k; target.el -= dy * k; }
+  else if (pointers.size === 2) { const [a, b] = [...pointers.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y); if (pinchStart > 0 && d > 0) target.r *= pinchStart / d; pinchStart = d; }
+  clampTarget(); dirty = true;
+});
+function endPointer(e) {
+  const p = pointers.get(e.pointerId);
+  pointers.delete(e.pointerId);
+  if (pointers.size < 2) pinchStart = 0;
+  if (!pointers.size) canvas.classList.remove('dragging');
+  if (p && e.type === 'pointerup' && e.pointerType === 'touch' && Math.hypot(e.clientX - p.x0, e.clientY - p.y0) < 10) {
+    const now = performance.now();
+    if (now - lastTap < 320) { goSweet(); lastTap = 0; } else lastTap = now;
+  }
+}
+canvas.addEventListener('pointerup', endPointer);
+canvas.addEventListener('pointercancel', endPointer);
+canvas.addEventListener('dblclick', () => goSweet());
+canvas.addEventListener('wheel', (e) => { e.preventDefault(); stopWander(); glideRate = 12; target.r *= Math.exp(e.deltaY * (e.deltaMode === 1 ? 0.04 : 0.0013)); clampTarget(); dirty = true; }, { passive: false });
+window.addEventListener('keydown', (e) => {
+  if (e.target.closest && e.target.closest('input, button')) { if (e.target.matches('input') || e.key === ' ' || e.key === 'Enter') return; }
+  const step = 3 * DEG; let used = true, move = false;
+  switch (e.key) {
+    case 'ArrowLeft': target.az += step; move = true; break;
+    case 'ArrowRight': target.az -= step; move = true; break;
+    case 'ArrowUp': target.el -= step; move = true; break;
+    case 'ArrowDown': target.el += step; move = true; break;
+    case '+': case '=': target.r *= 0.92; move = true; break;
+    case '-': case '_': target.r *= 1.08; move = true; break;
+    case 's': case 'S': goSweet(); break;
+    case 'w': case 'W': toggleWander(); break;
+    case 'r': case 'R': toggleReveal(); break;
+    case '[': stepSet(-1); break;
+    case ']': stepSet(1); break;
+    default: used = false;
+  }
+  if (move) { stopWander(); glideRate = 10; clampTarget(); }
+  if (used) { dirty = true; e.preventDefault(); }
+});
+function toggleWander() { wander = !wander; $('btnWander').setAttribute('aria-pressed', String(wander)); if (wander) { wanderT = 0.35; glideRate = 5; } dirty = true; }
+function toggleReveal() {
+  const on = !revealGroup.visible; revealGroup.visible = on;
+  $('btnReveal').setAttribute('aria-pressed', String(on)); $('revealNote').hidden = !on; dirty = true;
+}
+$('btnSweet').addEventListener('click', () => goSweet());
+$('btnWander').addEventListener('click', toggleWander);
+$('btnReveal').addEventListener('click', toggleReveal);
+$('collapse').addEventListener('click', () => {
+  const c = $('dock').classList.toggle('collapsed');
+  $('collapse').setAttribute('aria-expanded', String(!c)); $('collapse').setAttribute('aria-label', c ? 'Show controls' : 'Hide controls');
+});
+for (const id of ['sets', 'fit', 'export']) {
+  $('tab-' + id).addEventListener('click', () => {
+    for (const o of ['sets', 'fit', 'export']) { $('tab-' + o).setAttribute('aria-selected', String(o === id)); $('pane-' + o).hidden = o !== id; }
+    if (id === 'export') refreshExportSummary();
+  });
+}
+
+// -------------------------------------------------------------- set browser ---
+let current = -1, filter = 'all', token = 0;
+const cache = new Map();                    // key -> { built, svgs }
+const ornHtml = (n) => Array.from({ length: 10 }, (_, k) => `<i class="${k < n ? 'on' : ''}"></i>`).join('');
+function buildBrowser() {
+  const chips = $('chips');
+  const mk = (id, label) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.dataset.f = id; b.textContent = label;
+    b.setAttribute('aria-pressed', String(id === filter)); b.addEventListener('click', () => { filter = id; renderCards(); });
+    chips.append(b);
+  };
+  mk('all', `All ${CATALOG.length}`);
+  for (const f of FAMILY_LIST) mk(f.id, f.label);
+  const sh = document.createElement('button'); sh.type = 'button'; sh.className = 'chip shuffle'; sh.textContent = 'Surprise me';
+  sh.addEventListener('click', () => { let i; do { i = Math.floor(Math.random() * CATALOG.length); } while (i === current); selectSet(i); });
+  chips.append(sh);
+  renderCards();
+}
+function renderCards() {
+  document.querySelectorAll('.chip[data-f]').forEach((c) => c.setAttribute('aria-pressed', String(c.dataset.f === filter)));
+  const nav = $('sets'); nav.textContent = '';
+  for (const e of CATALOG) {
+    if (filter !== 'all' && e.family !== filter) continue;
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'set'; b.id = 'card-' + e.index;
+    b.setAttribute('aria-pressed', String(e.index === current));
+    b.setAttribute('aria-label', `${e.num} ${e.title}, ${e.familyLabel}, ornament ${e.ornament} of 10`);
+    b.innerHTML = `<span class="num">${e.num}</span><span class="name"></span><span class="fam"></span><span class="orn" aria-hidden="true">${ornHtml(e.ornament)}</span>`;
+    b.querySelector('.name').textContent = e.title; b.querySelector('.fam').textContent = e.familyLabel;
+    b.addEventListener('click', () => selectSet(e.index));
+    nav.append(b);
+  }
+  const card = $('card-' + current); if (card) card.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+function stepSet(d) {
+  const list = CATALOG.filter((e) => filter === 'all' || e.family === filter);
+  const pos = list.findIndex((e) => e.index === current);
+  const next = list[(pos + d + list.length) % list.length];
+  if (next) selectSet(next.index);
+}
+$('prevSet').addEventListener('click', () => stepSet(-1));
+$('nextSet').addEventListener('click', () => stepSet(1));
+
+function showSetInfo(e) {
+  $('setTitle').innerHTML = `<span class="n">${e.num}</span>`; $('setTitle').append(e.title);
+  $('setFamily').textContent = e.familyLabel;
+  $('setOrn').innerHTML = ornHtml(e.ornament); $('setOrn').setAttribute('aria-label', `Ornament ${e.ornament} of 10`);
+  $('setBlurb').textContent = e.blurb; $('setPrint').textContent = e.print;
+  document.querySelectorAll('.set').forEach((el) => el.setAttribute('aria-pressed', String(el.id === 'card-' + e.index)));
+  const card = $('card-' + e.index); if (card) card.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+function cacheKey(i) { return `${i}|${fit.size}|${fit.ceil}|${fit.eye}|${fit.dist}`; }
+function generate(i) {
+  const key = cacheKey(i);
+  if (cache.has(key)) { const v = cache.get(key); cache.delete(key); cache.set(key, v); return v; }
+  const e = CATALOG[i];
+  const built = buildSet(e, { size: sizeMm(), eye: eyeMm() });
+  const svgs = stickerFiles(e, built);
+  const v = { built, svgs };
+  cache.set(key, v);
+  while (cache.size > 6) cache.delete(cache.keys().next().value);
+  return v;
+}
+function rasterize(svgText) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(new Blob([svgText], { type: 'image/svg+xml' }));
+    const img = new Image();
+    img.onload = () => { const c = document.createElement('canvas'); c.width = c.height = TEX_RES; c.getContext('2d').drawImage(img, 0, 0, TEX_RES, TEX_RES); URL.revokeObjectURL(url); resolve(c); };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('raster')); };
+    img.src = url;
+  });
+}
+async function selectSet(i, { keepHash = false } = {}) {
+  const e = CATALOG[i], my = ++token;
+  current = i;
+  showSetInfo(e);
+  $('dock').setAttribute('aria-busy', 'true');
+  await new Promise((r) => setTimeout(r, 16));          // let the panel update before the heavy work
+  if (my !== token) return;
+  try {
+    const { built, svgs } = generate(i);
+    const canvases = await Promise.all(ORDER.map((n) => rasterize(svgs[n])));
+    if (my !== token) return;
+    setStickers(canvases, built.Wmm);
+    dirty = true;
+    store.set('set', e.slug);
+    if (!keepHash) { try { history.replaceState(null, '', '#' + e.slug); } catch (_) {} }
+    refreshExportSummary();
+  } catch (err) {
+    if (my === token) $('setBlurb').textContent = "This set couldn't be generated on this device. Try a smaller size or another set.";
+  } finally { if (my === token) $('dock').removeAttribute('aria-busy'); }
+}
+window.addEventListener('hashchange', () => { const i = CATALOG.findIndex((e) => e.slug === location.hash.slice(1)); if (i >= 0 && i !== current) selectSet(i, { keepHash: true }); });
+
+// ------------------------------------------------------------ size & room ---
+const inputs = { size: $('inSize'), ceil: $('inCeil'), eye: $('inEye'), dist: $('inDist') };
+function syncFitUI() {
+  const mx = maxSize();
+  inputs.size.max = String(Math.min(120, mx));
+  if (fit.size > mx) fit.size = mx;
+  for (const k in inputs) inputs[k].value = String(fit[k]);
+  $('outSize').textContent = `${fit.size} cm`; $('outCeil').textContent = `${fit.ceil} cm`;
+  $('outEye').textContent = `${fit.eye} cm`; $('outDist').textContent = `${fit.dist} cm`;
+  $('setSize').textContent = `${fit.size} cm`;
+  $('fitSummary').innerHTML = '';
+  $('fitSummary').append(
+    Object.assign(document.createElement('strong'), { textContent: `Three ${fit.size} × ${fit.size} cm stickers. ` }),
+    `Stand ${fit.dist} cm out from each wall with your eyes ${fit.eye} cm above the floor (${fit.ceil - fit.eye} cm below the ceiling).`);
+  const w = $('fitWarn');
+  if (mx < 120) { w.hidden = false; w.textContent = `The cube has to stay closer to the corner than you are, so this room allows stickers up to ${mx} cm. Stand farther back or lower your eyes for bigger ones.`; }
+  else w.hidden = true;
+}
+let regenTimer = 0;
+function onFitChange(rebuildRoom) {
+  syncFitUI(); store.set('fit', fit);
+  if (rebuildRoom) { CEIL = fit.ceil * 10; buildRoom(); }
+  updateSweet(); clampTarget(); layout();
+  if (!wander) { Object.assign(target, sweet); glideRate = 6; }
+  clearTimeout(regenTimer);
+  regenTimer = setTimeout(() => selectSet(current, { keepHash: true }), 220);
+}
+inputs.size.addEventListener('input', () => { fit.size = +inputs.size.value; onFitChange(false); });
+inputs.ceil.addEventListener('input', () => { fit.ceil = +inputs.ceil.value; onFitChange(true); });
+inputs.eye.addEventListener('input', () => { fit.eye = +inputs.eye.value; onFitChange(true); });
+inputs.dist.addEventListener('input', () => { fit.dist = +inputs.dist.value; onFitChange(true); });
+
+// ------------------------------------------------------------------ export ---
+let downloads = null;
+if (window.claude && typeof window.claude.use === 'function') window.claude.use('downloads').then((d) => { downloads = d; }).catch(() => {});
+const fileBase = () => { const e = CATALOG[current]; return `${e.num}-${e.slug}_${fit.size}cm`; };
+function refreshExportSummary() {
+  if (current < 0) return;
+  const e = CATALOG[current];
+  $('exportSummary').innerHTML = '';
+  $('exportSummary').append(Object.assign(document.createElement('strong'), { textContent: `${e.num} ${e.title}, ${fit.size} × ${fit.size} cm. ` }),
+    `Vector SVG at true size: print at 100%. The ZIP holds the three stickers, a layout sheet and a note with where to stand.`);
+}
+function crcTable() { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; }
+const CRC = crcTable();
+function zip(files) {                        // stored (uncompressed) ZIP
+  const enc = new TextEncoder(), parts = [], central = [];
+  let offset = 0;
+  for (const [name, text] of files) {
+    const data = enc.encode(text), nm = enc.encode(name);
+    let crc = 0xffffffff; for (const b of data) crc = CRC[(crc ^ b) & 0xff] ^ (crc >>> 8); crc = (crc ^ 0xffffffff) >>> 0;
+    const h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true);
+    h.setUint16(10, 0, true); h.setUint16(12, 0x21, true); h.setUint32(14, crc, true); h.setUint32(18, data.length, true);
+    h.setUint32(22, data.length, true); h.setUint16(26, nm.length, true); h.setUint16(28, 0, true);
+    parts.push(new Uint8Array(h.buffer), nm, data);
+    const c = new DataView(new ArrayBuffer(46));
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true); c.setUint16(10, 0, true);
+    c.setUint16(12, 0, true); c.setUint16(14, 0x21, true); c.setUint32(16, crc, true); c.setUint32(20, data.length, true); c.setUint32(24, data.length, true);
+    c.setUint16(28, nm.length, true); c.setUint32(42, offset, true);
+    central.push(new Uint8Array(c.buffer), nm);
+    offset += 30 + nm.length + data.length;
+  }
+  const size = central.reduce((n, a) => n + a.length, 0);
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true);
+  end.setUint32(12, size, true); end.setUint32(16, offset, true);
+  return new Blob([...parts, ...central, new Uint8Array(end.buffer)], { type: 'application/zip' });
+}
+const SAVE_ERRORS = {
+  declined: 'Save cancelled.',
+  rate_limited: 'Another save is still waiting. Try again in a moment.',
+  host_unavailable: "This app can't save files. Open the page in a browser or on a computer to export.",
+  too_large: 'That file is too large to save here. Try a single sticker instead.',
+};
+async function saveFile(filename, data) {
+  const status = $('exportStatus');
+  if (downloads) {
+    try { const r = await downloads.save({ filename, data }); status.textContent = r.status === 'saved' ? `Saved ${filename}` : ''; }
+    catch (err) { status.textContent = SAVE_ERRORS[err && err.code] || "Saving isn't available in this view."; }
+    return;
+  }
+  if (!window.claude) {                      // opened as a plain web page: an ordinary download works
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(typeof data === 'string' ? new Blob([data], { type: 'image/svg+xml' }) : data);
+    a.download = filename; document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    status.textContent = `Saved ${filename}`;
+    return;
+  }
+  status.textContent = "Saving isn't available in this view. Open the page in a browser to export.";
+}
+function readme() {
+  const e = CATALOG[current];
+  return `${e.num} ${e.title} (${e.familyLabel})\n\n${e.blurb}\n\nSticker size: ${fit.size} x ${fit.size} cm each. Print every SVG at 100% (actual size).\n${e.print}\n\nInstalling (ceiling corner):\n- The corner of each square goes exactly into the room corner; layout.svg shows which.\n- sticker-ceiling: on the ceiling. sticker-left-wall / sticker-right-wall: on the wall to your left / right as you face the corner.\n\nSweet spot: stand ${fit.dist} cm out from each wall, eyes ${fit.eye} cm above the floor\n(${fit.ceil - fit.eye} cm below a ${fit.ceil} cm ceiling). From there the stickers read as one solid object.\n\nMade with Corner Studio.\n`;
+}
+function exportFiles(which) {
+  if (current < 0) return;
+  const { svgs } = generate(current), base = fileBase();
+  if (which === 'zip') {
+    saveFile(`${base}.zip`, zip([
+      [`${base}_ceiling.svg`, svgs.ceiling], [`${base}_left-wall.svg`, svgs['left-wall']], [`${base}_right-wall.svg`, svgs['right-wall']],
+      [`${base}_layout.svg`, svgs.layout], [`${base}_README.txt`, readme()]]));
+  } else saveFile(`${base}_${which}.svg`, svgs[which]);
+}
+$('exZip').addEventListener('click', () => exportFiles('zip'));
+$('exCeiling').addEventListener('click', () => exportFiles('ceiling'));
+$('exLeft').addEventListener('click', () => exportFiles('left-wall'));
+$('exRight').addEventListener('click', () => exportFiles('right-wall'));
+$('exLayout').addEventListener('click', () => exportFiles('layout'));
+
+// -------------------------------------------------------------------- loop ---
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (wander) {
+    const s = Math.sin(wanderT); wanderT += dt * (0.1 + 0.5 * s * s);
+    target.az = sweet.az + 30 * DEG * Math.sin(wanderT); target.el = sweet.el + 12 * DEG * Math.sin(2 * wanderT);
+    target.r = sweet.r * (1 + 0.26 * Math.sin(3 * wanderT)); clampTarget();
+  }
+  const k = 1 - Math.exp(-dt * glideRate); let moving = false;
+  for (const key of ['az', 'el', 'r']) {
+    const d = target[key] - state[key];
+    if (Math.abs(d) > (key === 'r' ? 0.05 : 0.00002)) { state[key] += d * k; moving = true; } else state[key] = target[key];
+  }
+  if (moving || dirty || wander) { updateCamera(); renderer.render(scene, camera); dirty = false; }
+  requestAnimationFrame(frame);
+}
+
+// ------------------------------------------------------------------- start ---
+function start() {
+  if (fit.size > maxSize()) fit.size = maxSize();
+  syncFitUI();
+  buildRoom();
+  updateSweet();
+  buildBrowser();
+  const params = new URLSearchParams(location.search);
+  const cam = params.get('cam');
+  if (cam) Object.assign(state, toSph(cam.split(',').map(Number)));
+  else if (reduceMotion) Object.assign(state, sweet);
+  else Object.assign(state, { az: sweet.az + 26 * DEG, el: sweet.el - 13 * DEG, r: sweet.r * 1.28 });
+  Object.assign(target, state); clampTarget(); Object.assign(state, target);
+  if (params.has('reveal')) toggleReveal();
+  if (params.has('tab')) $('tab-' + params.get('tab'))?.click();
+  new ResizeObserver(layout).observe(document.body);
+  new ResizeObserver(layout).observe($('dock'));
+  layout();
+  const fromHash = CATALOG.findIndex((e) => e.slug === location.hash.slice(1));
+  const remembered = CATALOG.findIndex((e) => e.slug === store.get('set', ''));
+  const first = fromHash >= 0 ? fromHash : remembered >= 0 && !params.has('fresh') ? remembered : 0;
+  renderCards();
+  selectSet(first, { keepHash: fromHash >= 0 }).then(() => {
+    if (!cam && !reduceMotion) setTimeout(() => goSweet(1.9), 350);
+    document.body.dataset.ready = '1';
+  });
+  requestAnimationFrame(frame);
+}
+start();
+</script>

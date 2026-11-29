@@ -28,6 +28,8 @@ optionally publishing to Home Assistant.
    └─────────────────────────────────────────────────────────────┘
 ```
 
+![Dashboard running on the built-in simulator](docs/dashboard.png)
+
 **Try it before buying anything.** The hub includes a physics-based house
 simulator that drives the real detection code:
 

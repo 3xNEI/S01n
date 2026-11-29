@@ -1,0 +1,46 @@
+menu "WiFi Sense node"
+
+    config WS_CHANNEL
+        int "Wi-Fi channel for the sensing mesh"
+        range 1 13
+        default 6
+        help
+            All nodes must use the same channel. Pick the 2.4 GHz channel that is
+            least used in your home (1, 6 and 11 don't overlap). The nodes don't
+            join your Wi-Fi network, so this doesn't have to match your router.
+
+    config WS_PING_HZ
+        int "Pings per second per node"
+        range 5 200
+        default 50
+        help
+            How often each node broadcasts a measurement frame. More pings give
+            better motion sensitivity at the cost of airtime. Each ping uses about
+            0.1 ms of airtime, so 6 nodes at 50 Hz take roughly 3% of the channel.
+
+    config WS_REPORT_MS
+        int "Report window (ms)"
+        range 200 5000
+        default 500
+        help
+            Each node summarises what it measured over this window and sends one
+            report. This is also the hub's update rate.
+
+    config WS_RELAY_HOPS
+        int "Report relay hops"
+        range 0 4
+        default 1
+        help
+            How many times a report may be re-broadcast by other nodes on its way
+            to the gateway. 0 means every node must hear the gateway directly; 1
+            lets nodes out of the gateway's range reach it through a neighbour.
+
+    config WS_TX_POWER_QDBM
+        int "Max TX power in 0.25 dBm units (0 = default)"
+        range 0 84
+        default 0
+        help
+            Lower this if nodes are very close together and the signal saturates.
+            For example, 52 is 13 dBm. 0 keeps the ESP-IDF default (about 20 dBm).
+
+endmenu

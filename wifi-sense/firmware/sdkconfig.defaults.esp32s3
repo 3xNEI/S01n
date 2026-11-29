@@ -1,0 +1,4 @@
+# ESP32-S3: send console output only to the UART port (labelled UART or COM on
+# DevKitC boards). Writing to the native USB port while no PC is attached stalls
+# output, which would delay reports on nodes powered from a phone charger.
+CONFIG_ESP_CONSOLE_SECONDARY_NONE=y

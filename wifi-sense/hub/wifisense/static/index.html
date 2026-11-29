@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>WiFi Sense</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0' fill='none' stroke='%23e8590c' stroke-width='2.2' stroke-linecap='round'/%3E%3Ccircle cx='12' cy='19.5' r='1.6' fill='%23e8590c'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg viewBox="0 0 24 24" aria-hidden="true" class="brand-icon"><path d="M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0"/><circle cx="12" cy="19.5" r="1.6"/></svg>
+      <span id="house-name">WiFi Sense</span>
+    </div>
+    <div class="conn" id="conn" role="status" aria-live="polite"><span class="dot"></span><span id="conn-text">Connecting…</span></div>
+  </header>
+
+  <main>
+    <section class="hero card" aria-live="polite">
+      <div class="hero-main">
+        <div class="hero-state" id="hero-state">—</div>
+        <div class="hero-sub" id="hero-sub">Waiting for data from the hub</div>
+      </div>
+      <div class="hero-stats">
+        <div class="stat"><div class="stat-value" id="stat-people">–</div><div class="stat-label" id="stat-people-label">people (estimate)</div></div>
+        <div class="stat"><div class="stat-value" id="stat-rooms">–</div><div class="stat-label">rooms occupied</div></div>
+        <div class="stat"><div class="stat-value" id="stat-nodes">–</div><div class="stat-label">nodes online</div></div>
+      </div>
+    </section>
+
+    <div class="banner" id="banner" hidden></div>
+
+    <div class="layout">
+      <section class="card plan-card">
+        <div class="card-head">
+          <h2>Floor plan</h2>
+          <div class="toggles">
+            <label class="chk"><input type="checkbox" id="show-links" checked> Links</label>
+            <label class="chk" id="show-sim-wrap" hidden><input type="checkbox" id="show-sim" checked> Simulated people</label>
+          </div>
+        </div>
+        <div class="plan-wrap" id="plan-wrap">
+          <svg id="plan" role="img" aria-label="Floor plan with room occupancy"></svg>
+          <div class="plan-empty" id="plan-empty" hidden>
+            <p>No floor plan yet.</p>
+            <p class="muted">Add rooms in <a href="#setup" data-tab-link="setup">Setup</a> to see where people are.</p>
+          </div>
+        </div>
+        <div class="legend">
+          <span><i class="sw sw-active"></i>Motion now</span>
+          <span><i class="sw sw-occupied"></i>Occupied</span>
+          <span><i class="sw sw-still"></i>Occupied, still</span>
+          <span><i class="sw sw-empty"></i>Empty</span>
+          <span><i class="sw sw-node"></i>Node</span>
+        </div>
+      </section>
+
+      <section class="card rooms-card">
+        <div class="card-head"><h2>Rooms</h2></div>
+        <div id="rooms" class="rooms"></div>
+      </section>
+    </div>
+
+    <section class="card tabs-card">
+      <nav class="tabs" role="tablist">
+        <button role="tab" data-tab="events" aria-selected="true">Activity</button>
+        <button role="tab" data-tab="nodes" aria-selected="false">Nodes</button>
+        <button role="tab" data-tab="calibrate" aria-selected="false">Calibrate</button>
+        <button role="tab" data-tab="setup" aria-selected="false">Setup</button>
+      </nav>
+
+      <div class="tab-panel" id="tab-events" role="tabpanel">
+        <ul class="events" id="events"></ul>
+      </div>
+
+      <div class="tab-panel" id="tab-nodes" role="tabpanel" hidden>
+        <div class="source" id="source"></div>
+        <div class="table-wrap">
+          <table class="tbl" id="nodes-table">
+            <thead><tr><th>Node</th><th>Name</th><th>Room</th><th>Status</th><th class="num">Uptime</th><th class="num">Hears</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <details class="links-details">
+          <summary>Links <span class="muted" id="links-count"></span></summary>
+          <div class="table-wrap">
+            <table class="tbl" id="links-table">
+              <thead><tr><th>Between</th><th class="num">RSSI</th><th class="num">Frames</th><th class="num">Motion</th><th class="num">Still</th><th>Baseline</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </details>
+      </div>
+
+      <div class="tab-panel" id="tab-calibrate" role="tabpanel" hidden>
+        <div class="two-col">
+          <div class="panel">
+            <h3>Empty-house calibration</h3>
+            <p class="muted">Records what your home looks like with nobody in it. It sharpens motion detection and enables detection of people who are sitting or lying still. Run it again after moving furniture or nodes.</p>
+            <div class="cal-status" id="cal-status"></div>
+            <div class="row">
+              <label>Leave within
+                <select id="cal-delay">
+                  <option value="60">1 minute</option>
+                  <option value="120" selected>2 minutes</option>
+                  <option value="300">5 minutes</option>
+                </select>
+              </label>
+              <label>Measure for
+                <select id="cal-duration">
+                  <option value="120" selected>2 minutes</option>
+                  <option value="300">5 minutes</option>
+                </select>
+              </label>
+            </div>
+            <div class="row">
+              <button class="btn primary" id="cal-start">Start calibration</button>
+              <button class="btn" id="cal-cancel" hidden>Cancel</button>
+            </div>
+          </div>
+          <div class="panel">
+            <h3>Teach the head count <span class="tag">experimental</span></h3>
+            <p class="muted">The people estimate starts from how many rooms show activity at once. To improve it, tell the hub how many people are home and let it record for two minutes while everyone goes about normally. Repeat for at least two different numbers.</p>
+            <div class="count-buttons" id="count-buttons" role="group" aria-label="People at home right now"></div>
+            <div class="train-status" id="train-status"></div>
+            <div class="row">
+              <button class="btn" id="train-stop" hidden>Stop recording</button>
+              <button class="btn ghost" id="train-clear">Clear samples</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="tab-panel" id="tab-setup" role="tabpanel" hidden>
+        <p class="notice" id="setup-demo" hidden>Demo mode: changes apply until the hub restarts and aren't written to disk.</p>
+        <div class="setup-actions">
+          <button class="btn" id="edit-toggle">Edit floor plan</button>
+          <button class="btn primary" id="save-layout" disabled>Save changes</button>
+          <button class="btn ghost" id="discard-layout" disabled>Discard</button>
+          <span class="save-msg" id="save-msg" role="status"></span>
+        </div>
+        <p class="muted small" id="edit-hint" hidden>Drag rooms to move them, drag a room's corner to resize it, and drag nodes to where they really are. Sizes are in metres.</p>
+        <label class="field">House name <input id="house-input" maxlength="64"></label>
+
+        <h3>Rooms</h3>
+        <div class="table-wrap">
+          <table class="tbl form-tbl" id="rooms-form">
+            <thead><tr><th>Name</th><th>ID</th><th class="num">Stay occupied (min)</th><th>Size</th><th></th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <button class="btn small" id="add-room">Add room</button>
+
+        <h3>Nodes</h3>
+        <p class="muted small">Each node prints its 4-character ID when it starts. New nodes appear here automatically once the gateway hears them.</p>
+        <div class="table-wrap">
+          <table class="tbl form-tbl" id="nodes-form">
+            <thead><tr><th>ID</th><th>Name</th><th>Room</th><th>Position</th><th></th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div class="row">
+          <label class="field inline">Add node by ID <input id="new-node-id" maxlength="4" placeholder="a4f2" pattern="[0-9a-fA-F]{4}"></label>
+          <button class="btn small" id="add-node">Add</button>
+        </div>
+      </div>
+    </section>
+
+    <footer class="foot muted small">
+      WiFi Sense detects people from how they disturb Wi-Fi signals between your nodes. Movement is detected well; perfectly still people only after calibration, and only near a node. Treat room and head-count results as estimates.
+    </footer>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

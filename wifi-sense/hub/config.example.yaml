@@ -1,0 +1,99 @@
+# WiFi Sense hub configuration.
+# Copy to config.yaml and edit, or edit rooms and nodes in the dashboard's Setup tab.
+#
+# Coordinates are in metres on a floor plan of your choosing: x to the right,
+# y downwards, (0, 0) at the top-left corner of the house.
+
+house:
+  name: Home
+
+rooms:
+  # rect: [x, y, width, height]. Optional, but needed for the floor plan and
+  # gives much better room-level accuracy.
+  # hold_s: how long a room stays "occupied" after the last sign of someone.
+  # Use a long hold for rooms where people sit or lie still (bedroom, office).
+  - id: living
+    name: Living room
+    rect: [0, 0, 6, 5]
+    hold_s: 240
+  - id: kitchen
+    name: Kitchen
+    rect: [6, 0, 5, 4]
+    hold_s: 120
+  - id: hall
+    name: Hallway
+    rect: [6, 4, 5, 2]
+    hold_s: 30
+  - id: bedroom
+    name: Bedroom
+    rect: [0, 5, 6, 4]
+    hold_s: 1200
+  - id: office
+    name: Office
+    rect: [6, 6, 5, 3]
+    hold_s: 600
+
+nodes:
+  # id: the 4-character id each node prints when it starts (also listed on the
+  # dashboard's Nodes tab). Always quote it.
+  # pos: [x, y] where the node sits. Optional; defaults to the room's centre.
+  - id: "1a01"
+    name: Living room bookshelf
+    room: living
+    pos: [0.4, 2.5]
+  - id: "1a02"
+    name: Living room TV
+    room: living
+    pos: [5.6, 0.4]
+  - id: "1a03"
+    name: Kitchen counter
+    room: kitchen
+    pos: [10.6, 0.4]
+  - id: "1a04"
+    name: Hallway
+    room: hall
+    pos: [8.5, 5.0]
+  - id: "1a05"
+    name: Bedroom
+    room: bedroom
+    pos: [0.4, 8.6]
+  - id: "1a06"
+    name: Office desk
+    room: office
+    pos: [10.6, 8.6]
+
+detection:
+  motion_on: 4.0          # score needed to register motion (higher = fewer false alarms)
+  motion_keep: 2.5        # lower score that keeps an ongoing motion going
+  static_on: 5.0          # still-person score (needs an empty-house calibration)
+  house_hold_s: 900       # house stays "occupied" this long after the last sign of anyone
+  empty_after_silence_s: 300  # ...unless there is no activity at all (not even breathing) for
+                          # this long. Raise it, or set 0, if someone sleeps far from any node.
+  presence_on: 1.0        # low-level activity (breathing, typing) that keeps a room occupied
+  transfer_hold_s: 30     # faster "empty" when someone clearly walked into another room
+  sensitivity_m: 1.0      # how far off the node-to-node line motion still counts
+
+serial:
+  port: auto              # or e.g. /dev/ttyUSB0, /dev/ttyACM0, COM3
+  baud: 921600
+
+server:
+  host: 0.0.0.0           # 0.0.0.0 = reachable from other devices on your network
+  port: 8080
+  password: ""            # set one to require a password (any username)
+
+mqtt:                     # optional Home Assistant integration (MQTT discovery)
+  enabled: false
+  host: localhost
+  port: 1883
+  username: ""
+  password: ""
+  topic_prefix: wifisense
+  discovery_prefix: homeassistant
+
+simulation:               # used by `--simulate`
+  people: 2
+  seed: 1
+  speed: 1.0
+
+data_dir: data            # calibration, head-count samples and the event log

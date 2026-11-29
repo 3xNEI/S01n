@@ -1,0 +1,37 @@
+name: wifi-sense
+
+on:
+  push:
+    paths: ["wifi-sense/**", ".github/workflows/wifi-sense.yml"]
+  pull_request:
+    paths: ["wifi-sense/**", ".github/workflows/wifi-sense.yml"]
+
+jobs:
+  hub:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: wifi-sense/hub
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]"
+      - run: pytest -q
+
+  firmware:
+    runs-on: ubuntu-latest
+    container: espressif/idf:v6.1.1
+    strategy:
+      matrix:
+        target: [esp32, esp32s3]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        shell: bash
+        working-directory: wifi-sense/firmware
+        run: |
+          . "$IDF_PATH/export.sh"
+          idf.py set-target ${{ matrix.target }}
+          idf.py build

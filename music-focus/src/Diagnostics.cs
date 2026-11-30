@@ -54,7 +54,13 @@ namespace MusicFocus
             {
                 sb.AppendLine("  " + w);
                 if (!w.IsUsable) continue;
-                foreach (var t in snap.TabsOf(w)) sb.AppendLine("      tab " + t);
+                var tabs = snap.TabsOf(w);
+                foreach (var t in tabs) sb.AppendLine("      tab " + t);
+                if (tabs.Count == 0 && Matching.MayHaveTabs(w.ClassName))
+                {
+                    sb.AppendLine("      (no tabs found; accessibility tree outline:)");
+                    foreach (var line in TabFinder.Outline(w.Hwnd)) sb.AppendLine("        " + line);
+                }
             }
 
             sb.AppendLine().AppendLine("== Notes ==");

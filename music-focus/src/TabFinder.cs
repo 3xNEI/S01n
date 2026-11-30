@@ -26,7 +26,12 @@ namespace MusicFocus
     /// <summary>Reads a browser's tab strip through UI Automation (the accessibility API), without touching page content.</summary>
     internal static class TabFinder
     {
-        public static List<TabInfo> GetTabs(IntPtr hwnd, List<string> errors = null, int maxNodes = 3000, int maxMillis = 3000)
+        /// <param name="uiIsDocument">
+        /// Firefox exposes its own browser UI (toolbars, tab strip) as a top-level document, so for
+        /// Firefox windows documents near the root are entered; web pages sit much deeper and are skipped.
+        /// </param>
+        public static List<TabInfo> GetTabs(IntPtr hwnd, List<string> errors = null, bool uiIsDocument = false,
+            int maxNodes = 3000, int maxMillis = 3000)
         {
             var tabs = new List<TabInfo>();
             AutomationElement root;
@@ -54,7 +59,7 @@ namespace MusicFocus
                         {
                             tabs.Add(Describe(child, hwnd, walker));
                         }
-                        else if (ct != ControlType.Document && item.Value < 30)
+                        else if (item.Value < 30 && (ct != ControlType.Document || (uiIsDocument && item.Value < 2)))
                         {
                             // Never descend into web pages: they're huge and may contain their own "tabs".
                             queue.Enqueue(new KeyValuePair<AutomationElement, int>(child, item.Value + 1));
@@ -66,6 +71,40 @@ namespace MusicFocus
             }
             if (sw.ElapsedMilliseconds >= maxMillis) errors?.Add($"tabs 0x{hwnd.ToInt64():X}: time limit hit after {nodes} nodes");
             return tabs;
+        }
+
+        /// <summary>Indented outline of the top of a window's accessibility tree (diagnostics only).</summary>
+        public static List<string> Outline(IntPtr hwnd, int maxDepth = 7, int maxNodes = 150)
+        {
+            var lines = new List<string>();
+            try
+            {
+                var walker = TreeWalker.ControlViewWalker;
+                int count = 0;
+                void Visit(AutomationElement el, int depth)
+                {
+                    if (count >= maxNodes) return;
+                    count++;
+                    string type = "?", name = "", cls = "";
+                    try { type = el.Current.ControlType.ProgrammaticName.Replace("ControlType.", ""); } catch { }
+                    try { name = el.Current.Name ?? ""; } catch { }
+                    try { cls = el.Current.ClassName ?? ""; } catch { }
+                    if (name.Length > 60) name = name.Substring(0, 57) + "...";
+                    lines.Add(new string(' ', depth * 2) + $"{type} \"{name}\"" + (cls.Length > 0 ? $" ({cls})" : ""));
+                    if (depth >= maxDepth) return;
+                    AutomationElement c = null;
+                    try { c = walker.GetFirstChild(el); } catch { }
+                    while (c != null && count < maxNodes)
+                    {
+                        Visit(c, depth + 1);
+                        try { c = walker.GetNextSibling(c); } catch { c = null; }
+                    }
+                }
+                Visit(AutomationElement.FromHandle(hwnd), 0);
+                if (count >= maxNodes) lines.Add("…(truncated)");
+            }
+            catch (Exception ex) { lines.Add("outline failed: " + ex.Message); }
+            return lines;
         }
 
         static TabInfo Describe(AutomationElement el, IntPtr hwnd, TreeWalker walker)

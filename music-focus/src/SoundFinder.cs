@@ -64,12 +64,13 @@ namespace MusicFocus
                 }
                 else
                 {
-                    list = TabFinder.GetTabs(w.Hwnd, Errors);
+                    bool gecko = w.ClassName == "MozillaWindowClass";
+                    list = TabFinder.GetTabs(w.Hwnd, Errors, gecko);
                     if (list.Count == 0)
                     {
                         // Browsers build their accessibility tree on first request; give it a moment.
                         System.Threading.Thread.Sleep(400);
-                        list = TabFinder.GetTabs(w.Hwnd, Errors);
+                        list = TabFinder.GetTabs(w.Hwnd, Errors, gecko);
                     }
                 }
                 Tabs[w.Hwnd] = list;

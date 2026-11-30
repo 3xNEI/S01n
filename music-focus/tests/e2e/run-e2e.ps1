@@ -1,8 +1,8 @@
 <#
   End-to-end test on a real Windows desktop (used by CI; needs an audio output device).
 
-  For each browser: open four tabs (two silent, one looping "Beeper" sound with no media
-  controls, one "Test Song" with media controls), put Notepad in front, then run
+  For each browser: open four tabs (one looping "Beeper" sound with no media controls, one
+  "Test Song" with media controls, then two silent ones on top), put Notepad in front, then run
   "MusicFocus.exe --go" twice and check that the song tab and then the beeper tab came
   to the front. Finally checks a sound coming from a window-less process.
 #>
@@ -71,7 +71,7 @@ function Focus-Notepad {
     Write-Host "Before pressing, foreground is: $([Fg]::Process()) | $([Fg]::Title())"
 }
 
-function Test-Browser([string] $label, [string] $path, [string[]] $browserArgs, [string] $procName, [int] $settle) {
+function Test-Browser([string] $label, [string] $path, [string[]] $firstArgs, [string[]] $moreArgs, [string] $procName, [int] $settle) {
     Write-Host ""
     Write-Host "================ $label ================"
     if (-not $path -or -not (Test-Path $path)) {
@@ -79,9 +79,14 @@ function Test-Browser([string] $label, [string] $path, [string[]] $browserArgs, 
         return
     }
     Remove-Item $cycleFile -ErrorAction SilentlyContinue
-    $urls = @((Url 'quiet-A.html'), (Url 'beeper.html'), (Url 'song.html'), (Url 'quiet-B.html'))
-    Start-Process -FilePath $path -ArgumentList ($browserArgs + $urls)
+    # Browsers hold back autoplay in tabs that were never visible, so start each noisy tab in the
+    # foreground, then bury it under quiet tabs (the last one opened ends up active).
+    Start-Process -FilePath $path -ArgumentList ($firstArgs + (Url 'beeper.html'))
     Start-Sleep -Seconds $settle
+    foreach ($page in 'song.html', 'quiet-A.html', 'quiet-B.html') {
+        Start-Process -FilePath $path -ArgumentList ($moreArgs + (Url $page))
+        Start-Sleep -Seconds 4
+    }
     Focus-Notepad
     Write-Report "$label-before"
 
@@ -116,7 +121,8 @@ $chromiumArgs = @('--no-first-run', '--no-default-browser-check', '--autoplay-po
                   '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-session-crashed-bubble')
 
 $chromeProfile = Join-Path $Out 'chrome-profile'
-Test-Browser 'chrome' $chrome ($chromiumArgs + "--user-data-dir=$chromeProfile") 'chrome' 10
+$chromeArgs = $chromiumArgs + "--user-data-dir=$chromeProfile"
+Test-Browser 'chrome' $chrome $chromeArgs $chromeArgs 'chrome' 8
 
 try {
     $policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge'
@@ -124,7 +130,8 @@ try {
     New-ItemProperty -Path $policy -Name HideFirstRunExperience -Value 1 -PropertyType DWord -Force | Out-Null
 } catch { Write-Host "could not set Edge policy: $_" }
 $edgeProfile = Join-Path $Out 'edge-profile'
-Test-Browser 'edge' $edge ($chromiumArgs + "--user-data-dir=$edgeProfile") 'msedge' 12
+$edgeArgs = $chromiumArgs + "--user-data-dir=$edgeProfile"
+Test-Browser 'edge' $edge $edgeArgs $edgeArgs 'msedge' 10
 
 $ffProfile = Join-Path $Out 'firefox-profile'
 New-Item -ItemType Directory -Force $ffProfile | Out-Null
@@ -132,6 +139,7 @@ New-Item -ItemType Directory -Force $ffProfile | Out-Null
 user_pref("media.autoplay.default", 0);
 user_pref("media.autoplay.blocking_policy", 0);
 user_pref("media.autoplay.block-webaudio", false);
+user_pref("media.block-autoplay-until-in-foreground", false);
 user_pref("media.hardwaremediakeys.enabled", true);
 user_pref("browser.shell.checkDefaultBrowser", false);
 user_pref("browser.startup.homepage_override.mstone", "ignore");
@@ -145,7 +153,7 @@ user_pref("browser.tabs.warnOnClose", false);
 user_pref("browser.warnOnQuit", false);
 user_pref("app.update.disabledForTesting", true);
 '@ | Set-Content -Encoding ascii (Join-Path $ffProfile 'user.js')
-Test-Browser 'firefox' $firefox @('-profile', $ffProfile, '-no-remote') 'firefox' 15
+Test-Browser 'firefox' $firefox @('-profile', $ffProfile) @('-profile', $ffProfile, '-new-tab') 'firefox' 12
 
 # ---------- sound from a process with no visible window ----------
 Write-Host ""

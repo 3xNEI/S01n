@@ -152,7 +152,22 @@ user_pref("toolkit.telemetry.reportingpolicy.firstRun", false);
 user_pref("browser.tabs.warnOnClose", false);
 user_pref("browser.warnOnQuit", false);
 user_pref("app.update.disabledForTesting", true);
+user_pref("browser.preonboarding.enabled", false);
+user_pref("termsofuse.acceptedVersion", 999);
+user_pref("termsofuse.acceptedDate", "1700000000000");
+user_pref("termsofuse.bypassNotification", true);
+user_pref("datareporting.policy.dataSubmissionPolicyBypassNotification", true);
+user_pref("browser.newtabpage.enabled", false);
 '@ | Set-Content -Encoding ascii (Join-Path $ffProfile 'user.js')
+if ($firefox) {
+    # Belt and braces for the first-run Terms of Use dialog (it hides the tab strip from accessibility).
+    try {
+        $dist = Join-Path (Split-Path $firefox) 'distribution'
+        New-Item -ItemType Directory -Force $dist | Out-Null
+        '{ "policies": { "SkipTermsOfUse": true, "OverrideFirstRunPage": "", "OverridePostUpdatePage": "", "DisableTelemetry": true } }' |
+            Set-Content -Encoding ascii (Join-Path $dist 'policies.json')
+    } catch { Write-Host "could not write Firefox policies: $_" }
+}
 Test-Browser 'firefox' $firefox @('-profile', $ffProfile) @('-profile', $ffProfile, '-new-tab') 'firefox' 12
 
 # ---------- sound from a process with no visible window ----------

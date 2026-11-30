@@ -59,7 +59,7 @@ namespace MusicFocus
                         {
                             tabs.Add(Describe(child, hwnd, walker));
                         }
-                        else if (item.Value < 30 && (ct != ControlType.Document || (uiIsDocument && item.Value < 2)))
+                        else if (item.Value < 30 && !IsDeadEnd(ct) && (ct != ControlType.Document || (uiIsDocument && item.Value < 2)))
                         {
                             // Never descend into web pages: they're huge and may contain their own "tabs".
                             queue.Enqueue(new KeyValuePair<AutomationElement, int>(child, item.Value + 1));
@@ -73,8 +73,13 @@ namespace MusicFocus
             return tabs;
         }
 
+        // Subtrees that never contain a tab strip (Firefox alone has dozens of hidden popup menus).
+        static bool IsDeadEnd(ControlType ct) =>
+            ct == ControlType.Menu || ct == ControlType.MenuBar || ct == ControlType.TitleBar
+            || ct == ControlType.ToolTip || ct == ControlType.ScrollBar;
+
         /// <summary>Indented outline of the top of a window's accessibility tree (diagnostics only).</summary>
-        public static List<string> Outline(IntPtr hwnd, int maxDepth = 7, int maxNodes = 150)
+        public static List<string> Outline(IntPtr hwnd, int maxDepth = 9, int maxNodes = 400)
         {
             var lines = new List<string>();
             try
@@ -92,6 +97,7 @@ namespace MusicFocus
                     if (name.Length > 60) name = name.Substring(0, 57) + "...";
                     lines.Add(new string(' ', depth * 2) + $"{type} \"{name}\"" + (cls.Length > 0 ? $" ({cls})" : ""));
                     if (depth >= maxDepth) return;
+                    try { if (IsDeadEnd(el.Current.ControlType)) return; } catch { }
                     AutomationElement c = null;
                     try { c = walker.GetFirstChild(el); } catch { }
                     while (c != null && count < maxNodes)

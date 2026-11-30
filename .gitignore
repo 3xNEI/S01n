@@ -1,2 +1,4 @@
 music-focus/**/bin/
 music-focus/**/obj/
+music-focus/site/dist/
+.netlify

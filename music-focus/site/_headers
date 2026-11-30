@@ -1,0 +1,9 @@
+/MusicFocus.exe
+  Content-Type: application/octet-stream
+  Content-Disposition: attachment; filename="MusicFocus.exe"
+  Cache-Control: public, max-age=300, must-revalidate
+
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Frame-Options: DENY

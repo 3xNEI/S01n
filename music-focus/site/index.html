@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Music Focus: one button to find what's playing</title>
+<meta name="description" content="A tiny free Windows app with one button: it jumps to whatever app or browser tab is making sound. Find your music, or that mystery looping noise.">
+<meta property="og:title" content="Music Focus">
+<meta property="og:description" content="One button that jumps to whatever app or browser tab is making sound. Free, tiny, Windows 10 & 11.">
+<meta property="og:image" content="https://musicfocus.3xnei.games/icon.png">
+<meta property="og:url" content="https://musicfocus.3xnei.games/">
+<meta name="theme-color" content="#4f46e5">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" href="favicon.png" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+  :root {
+    --bg: #f7f7fb;
+    --surface: #ffffff;
+    --text: #17172a;
+    --muted: #5d5d73;
+    --line: #e4e4ef;
+    --accent: #4f46e5;
+    --accent-strong: #4338ca;
+    --accent-soft: #eceafe;
+    --ok: #15803d;
+    --shadow: 0 1px 2px rgba(20, 20, 50, .06), 0 12px 32px rgba(20, 20, 50, .08);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f0f1a;
+      --surface: #181828;
+      --text: #ececf6;
+      --muted: #a3a3bd;
+      --line: #2b2b42;
+      --accent: #7c74ff;
+      --accent-strong: #918aff;
+      --accent-soft: #24224a;
+      --ok: #4ade80;
+      --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 12px 32px rgba(0, 0, 0, .35);
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 16px/1.6 "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  a { color: var(--accent); }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 0 20px; }
+
+  header.hero { padding: 64px 0 40px; }
+  .hero-grid { display: grid; grid-template-columns: 1.1fr .9fr; gap: 40px; align-items: center; }
+  .brand { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
+  .brand img { width: 56px; height: 56px; }
+  .brand span { font-weight: 600; color: var(--muted); letter-spacing: .02em; }
+  h1 { font-size: clamp(2rem, 5vw, 3rem); line-height: 1.1; margin: 0 0 14px; letter-spacing: -.02em; }
+  .lede { font-size: 1.15rem; color: var(--muted); margin: 0 0 28px; max-width: 34em; }
+  .download {
+    display: inline-flex; align-items: center; gap: 10px;
+    background: var(--accent); color: #fff; text-decoration: none;
+    font-weight: 600; font-size: 1.1rem;
+    padding: 14px 26px; border-radius: 10px;
+    box-shadow: 0 6px 20px rgba(79, 70, 229, .35);
+    transition: background .15s, transform .15s;
+  }
+  .download:hover { background: var(--accent-strong); transform: translateY(-1px); }
+  .download:focus-visible { outline: 3px solid var(--accent-soft); outline-offset: 3px; }
+  .download svg { width: 20px; height: 20px; }
+  .meta { margin-top: 12px; font-size: .9rem; color: var(--muted); }
+
+  /* replica of the app window */
+  .app {
+    background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+    box-shadow: var(--shadow); overflow: hidden; max-width: 360px; justify-self: center; width: 100%;
+  }
+  .app-bar { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-bottom: 1px solid var(--line); font-size: .85rem; }
+  .app-bar img { width: 16px; height: 16px; }
+  .app-bar .x { margin-left: auto; color: var(--muted); letter-spacing: 12px; }
+  .app-body { padding: 18px; }
+  .app-btn {
+    display: block; width: 100%; border: 0; border-radius: 4px;
+    background: #4f46e5; color: #fff; font: 600 1.15rem "Segoe UI", system-ui, sans-serif;
+    padding: 16px 10px; cursor: default;
+  }
+  .app-status { margin-top: 10px; font-size: .85rem; color: var(--muted); line-height: 1.45; min-height: 2.9em; }
+
+  section { padding: 36px 0; }
+  h2 { font-size: 1.5rem; margin: 0 0 18px; letter-spacing: -.01em; }
+  .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
+  .card h3 { margin: 0 0 6px; font-size: 1.05rem; }
+  .card p { margin: 0; color: var(--muted); font-size: .95rem; }
+  .card .ico { font-size: 1.5rem; line-height: 1; margin-bottom: 10px; }
+
+  ol.steps { margin: 0; padding-left: 1.3em; }
+  ol.steps li { margin-bottom: 10px; }
+  .note {
+    background: var(--accent-soft); border-radius: 12px; padding: 16px 18px; margin-top: 18px; font-size: .95rem;
+  }
+  kbd {
+    font: .85em ui-monospace, SFMono-Regular, Consolas, monospace;
+    border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px;
+    padding: 1px 6px; background: var(--surface);
+  }
+  .tested { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+  .tested li { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 4px 12px; font-size: .9rem; }
+  .tested li::before { content: "✓ "; color: var(--ok); font-weight: 700; }
+  details { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px; margin-bottom: 10px; }
+  summary { cursor: pointer; font-weight: 600; }
+  details p { color: var(--muted); margin: 10px 0 0; }
+  footer { border-top: 1px solid var(--line); padding: 28px 0 48px; color: var(--muted); font-size: .9rem; }
+  footer code { font-size: .8rem; word-break: break-all; }
+
+  @media (max-width: 760px) {
+    header.hero { padding: 40px 0 24px; }
+    .hero-grid { grid-template-columns: 1fr; gap: 32px; }
+    .cards { grid-template-columns: 1fr; }
+    .download { width: 100%; justify-content: center; }
+  }
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="wrap hero-grid">
+    <div>
+      <div class="brand"><img src="icon.png" alt="" width="56" height="56"><span>3xNEI.games</span></div>
+      <h1>Music Focus</h1>
+      <p class="lede">One button that jumps to whatever is making sound: your music player, the exact browser tab, or that mystery looping noise you can't find.</p>
+      <a class="download" href="MusicFocus.exe" download>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 5-5m-5 5-5-5M4 19h16"/></svg>
+        Download for Windows
+      </a>
+      <div class="meta">Windows 10 &amp; 11 · 106 KB · free · nothing to install</div>
+    </div>
+    <div class="app" aria-label="Screenshot-style preview of the app window">
+      <div class="app-bar"><img src="favicon.png" alt="">Music Focus<span class="x">–✕</span></div>
+      <div class="app-body">
+        <button class="app-btn" type="button" tabindex="-1">♪&nbsp;&nbsp;Go to what's playing</button>
+        <div class="app-status">→ Google Chrome — “lofi beats to relax to”<br>1 of 2 sounds · press again for the next</div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section>
+    <div class="wrap">
+      <h2>What it does</h2>
+      <div class="cards">
+        <div class="card">
+          <div class="ico">🔊</div>
+          <h3>Finds any sound</h3>
+          <p>It checks which programs are actually outputting audio right now, not just "media players". Ads, games, background tabs and hidden scripts all count.</p>
+        </div>
+        <div class="card">
+          <div class="ico">🗂️</div>
+          <h3>Picks the exact tab</h3>
+          <p>In Chrome, Edge, Brave and Firefox it switches to the tab that's playing, restores the window if it's minimized and brings it to the front.</p>
+        </div>
+        <div class="card">
+          <div class="ico">🔇</div>
+          <h3>No window? Mute it</h3>
+          <p>If the noise comes from something with no window, it tells you which program it is and offers a one-click <b>Mute it</b>. No more rebooting.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2>Get started</h2>
+      <ol class="steps">
+        <li><b>Download</b> <code>MusicFocus.exe</code> and put it anywhere, for example in <i>Documents</i>.</li>
+        <li><b>Double-click</b> it. One window, one button.</li>
+        <li><b>Press the button.</b> Press it again within a few seconds to cycle through everything that's making sound.</li>
+      </ol>
+      <div class="note">
+        <b>First launch:</b> Windows may show <i>"Windows protected your PC"</i>, because the app isn't code-signed.
+        Click <b>More info</b>, then <b>Run anyway</b>. You only have to do this once.
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2>Tested on real Windows</h2>
+      <ul class="tested">
+        <li>Chrome</li><li>Edge</li><li>Firefox</li><li>Hidden looping sound in a background tab</li><li>Sound from a program with a hidden window</li>
+      </ul>
+      <p style="color:var(--muted);margin-top:14px">Every change is tested automatically on a real Windows machine (build 26100, the Windows 11 24H2 core): browsers play a song and a looping beep in hidden tabs, and the button has to bring up the right tab each time.</p>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2>Questions</h2>
+      <details>
+        <summary>Can I use a keyboard shortcut instead of clicking?</summary>
+        <p>Yes. Right-click <code>MusicFocus.exe</code> → <i>Show more options</i> → <b>Create shortcut</b>, move the shortcut to your Desktop, open its <b>Properties</b>, add <code> --go</code> at the end of <i>Target</i>, and set a <i>Shortcut key</i> such as <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>M</kbd>. That key then jumps straight to the sound, with no window at all.</p>
+      </details>
+      <details>
+        <summary>Does it send any data anywhere?</summary>
+        <p>No. It makes no network connections at all. It only reads what Windows already shows in the volume mixer and media controls, plus the names of browser tabs. It never reads the content of web pages.</p>
+      </details>
+      <details>
+        <summary>It picked the wrong thing. What now?</summary>
+        <p>Right-click the app window and choose <b>Save diagnostic report…</b>. It opens a text file listing everything the app could see, which makes the problem easy to pin down.</p>
+      </details>
+      <details>
+        <summary>Does it work on Mac or Linux?</summary>
+        <p>Not yet. It's Windows 10 and 11 only.</p>
+      </details>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>Made by <a href="https://3xnei.games">3xNEI.games</a> · <a href="https://github.com/3xNEI/S01n/tree/claude/music-player-focus-app-o85cjz/music-focus">Source code on GitHub</a> · v1.0.0</p>
+    <p>SHA-256 of MusicFocus.exe: <code id="sha">__SHA256__</code></p>
+  </div>
+</footer>
+</body>
+</html>

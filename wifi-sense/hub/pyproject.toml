@@ -6,7 +6,6 @@ build-backend = "setuptools.build_meta"
 name = "wifisense"
 version = "1.0.0"
 description = "Occupancy detection from a mesh of ESP32 nodes using Wi-Fi channel state information"
-readme = "../README.md"
 requires-python = ">=3.10"
 dependencies = [
     "aiohttp>=3.9",

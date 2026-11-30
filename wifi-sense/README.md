@@ -40,6 +40,12 @@ pip install -e ".[mqtt]"
 wifisense --simulate          # then open http://localhost:8080
 ```
 
+There's also a standalone replay page in [`docs/visualizer/`](docs/visualizer/): a
+19-minute simulated session recorded from the real engine, showing where people
+really were against what the hub detected. Regenerate its data with
+`python tools/export_replay.py docs/visualizer/replay.json`, and view it with
+`python3 -m http.server` from that folder.
+
 ---
 
 ## 1. Hardware

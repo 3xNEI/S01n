@@ -1,0 +1,413 @@
+<title>WiFi Sense Replay</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a technical demo for curious makers
+   IDEA the mesh drawn like a transit map: nodes are stations, links are lines that light up when someone crosses them
+   PICTURE the floor plan, live, with the simulated people and what the engine concluded about every room
+   COLOUR deep transit green ground, lime-white for occupied, coral for motion; white working band below
+   TYPE Inter Tight 700 + Inter
+   LAYOUT laptop: title and controls across the top, plan left with status panel right, ruled figures at the foot; phone: title, plan, controls, status */
+:root{color-scheme:light dark;--g:light-dark(#00463c,#03332b);--g2:light-dark(#0a5a4d,#0b443a);--lime:#e6f5c8;--coral:#ff6f59;--bg:light-dark(#ffffff,#0f1a17);--ink:light-dark(#14211d,#e3ece7);--mute:light-dark(#55635e,#9fb0a9);--rule:light-dark(#dfe5e2,#26332f);--occ:light-dark(#00523f,#7fe0b8);--mot:light-dark(#e8553f,#ff8a70);--truth:light-dark(#14211d,#e3ece7)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,system-ui,sans-serif;font-weight:700;letter-spacing:-.02em;line-height:1.05;margin:0}
+.band{padding-block:clamp(24px,3.5vw,48px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto;position:relative}
+.hero{background:var(--g);color:#fff;margin-top:calc(-1*env(safe-area-inset-top,0px));padding-top:calc(env(safe-area-inset-top,0px) + clamp(24px,3.5vw,44px))}
+.top{display:flex;justify-content:space-between;align-items:flex-end;gap:20px 32px;flex-wrap:wrap}
+h1{font-size:clamp(32px,4.4vw,48px)}
+.finding{margin:10px 0 0;max-width:62ch;color:#d6e8df;font-size:17px}
+.controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+button{font:600 15px Inter,system-ui,sans-serif;cursor:pointer;border-radius:999px}
+.play{width:48px;height:48px;border:0;background:var(--lime);color:#00463c;display:grid;place-items:center}
+.play:hover{background:#fff}
+.play:focus-visible,.seg button:focus-visible,.chips button:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
+.seg{display:flex;border:1.5px solid #ffffff55;border-radius:999px;padding:3px}
+.seg button{border:0;background:none;color:#fff;padding:7px 12px;min-height:38px}
+.seg button[aria-pressed=true]{background:#ffffff26}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.chips button{border:1.5px solid #ffffff40;background:none;color:#e6efe9;padding:6px 12px;font-size:14px;min-height:36px}
+.chips button:hover{border-color:var(--lime);color:#fff}
+.main{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:24px;margin-top:20px}
+.fig{position:relative;min-height:360px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.plan{min-height:clamp(320px,44vw,500px)}
+.plan text{font-family:Inter,system-ui,sans-serif;paint-order:stroke;stroke:var(--g);stroke-width:4px;stroke-linejoin:round}
+.panel{background:var(--g2);border-radius:14px;padding:18px 20px;display:flex;flex-direction:column;gap:14px}
+.clock{font:700 40px/1 "Inter Tight",Inter,sans-serif;font-variant-numeric:tabular-nums}
+.clock small{font:400 15px Inter,sans-serif;color:#b9d2c7;margin-left:8px}
+.kv{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;font-size:15px}
+.kv dt{color:#b9d2c7}
+.kv dd{margin:0;font-weight:600}
+.rooms{width:100%;border-collapse:collapse;font-size:15px}
+.rooms th{text-align:left;font-weight:400;color:#b9d2c7;font-size:13px;padding:0 0 6px}
+.rooms td{padding:6px 0;border-top:1px solid #ffffff1f}
+.rooms td:nth-child(2){white-space:nowrap}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#fff;margin-right:3px;vertical-align:middle}
+.pill{display:inline-block;padding:1px 10px;border-radius:999px;font-size:13px;font-weight:600;white-space:nowrap}
+.p0{background:#ffffff14;color:#cfe0d8}
+.p1,.p2{background:var(--lime);color:#00463c}
+.p2{background:none;box-shadow:inset 0 0 0 1.5px var(--lime);color:var(--lime)}
+.p3{background:var(--coral);color:#2a0d07}
+.wrong{color:var(--coral);font-weight:600;font-size:13px;margin-left:6px}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;color:#cfe0d8;margin-top:10px}
+.key i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr));gap:16px 24px;margin-top:28px;border-top:1.5px solid #ffffff33;padding-top:18px}
+.figs b{display:block;font:700 clamp(26px,3vw,34px)/1.1 "Inter Tight",Inter,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.figs span{font-size:14px;color:#cfe0d8}
+h2{font-size:clamp(26px,3vw,34px)}
+.sub{color:var(--mute);margin:8px 0 0;max-width:70ch}
+.legend{display:flex;flex-wrap:wrap;gap:6px 20px;font-size:14px;color:var(--mute);margin:16px 0 6px}
+.legend i{display:inline-block;width:18px;height:10px;border-radius:3px;margin-right:7px;vertical-align:0}
+.tl{min-height:270px;cursor:crosshair;touch-action:none}
+.cnt{min-height:150px;cursor:crosshair;touch-action:none;margin-top:8px}
+.tl text,.cnt text{font:13px Inter,system-ui,sans-serif;fill:var(--mute);paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+.tl .lab,.cnt .lab{fill:var(--ink);font-weight:600}
+.s-truth{fill:var(--truth)}
+.s-occ{fill:var(--occ)}
+.s-mot{fill:var(--mot)}
+.s-still{fill:none;stroke:var(--occ);stroke-width:1.5}
+.grid{stroke:var(--rule)}
+.ph{stroke:var(--ink);stroke-width:1.5}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;line-height:1.4;padding:8px 10px;border-radius:8px;max-width:240px;transform:translate(-50%,-100%);margin-top:-10px;white-space:nowrap}
+.how{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px;margin-top:22px}
+.how svg{width:100%;height:auto;display:block;margin-bottom:12px;border-radius:12px;background:var(--g)}
+.how h3{font-size:20px;margin-bottom:6px}
+.how p{margin:0;color:var(--mute)}
+.build{margin-top:30px;padding-top:18px;border-top:1px solid var(--rule);display:flex;flex-wrap:wrap;gap:8px 28px;justify-content:space-between}
+.build p{margin:0;max-width:70ch}
+a{color:var(--occ);font-weight:600}
+.note{font-size:14px;color:var(--mute)}
+@media(max-width:860px){.main{grid-template-columns:1fr}.how{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+
+<header class="band hero">
+  <div class="wrap">
+    <div class="top">
+      <div>
+        <h1>WiFi Sense replay</h1>
+        <p class="finding" id="finding">Loading the recorded session…</p>
+      </div>
+      <div class="controls">
+        <button class="play" id="play" aria-label="Play" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 18 18" id="playIcon"><path d="M4 2l12 7-12 7z" fill="currentColor"/></svg></button>
+        <div class="seg" role="group" aria-label="Playback speed">
+          <button data-speed="1" aria-pressed="false">1×</button>
+          <button data-speed="8" aria-pressed="true">8×</button>
+          <button data-speed="32" aria-pressed="false">32×</button>
+        </div>
+      </div>
+    </div>
+    <div class="chips" id="chips" aria-label="Jump to"></div>
+    <div class="main">
+      <div>
+        <div class="fig plan" id="plan" role="img" aria-label="Floor plan with nodes, links, simulated people and detected room states"></div>
+        <div class="key">
+          <span><i style="background:#fff;border-radius:50%"></i>Simulated person</span>
+          <span><i style="background:var(--g);box-shadow:inset 0 0 0 2px var(--lime);border-radius:50%"></i>ESP32 node</span>
+          <span><i style="background:var(--lime);height:3px;border-radius:2px"></i>Link (brighter = more disturbed)</span>
+          <span><i style="background:var(--coral)"></i>Motion</span>
+          <span><i style="background:var(--lime)"></i>Occupied</span>
+          <span><i style="box-shadow:inset 0 0 0 1.5px var(--lime)"></i>Occupied, still</span>
+        </div>
+      </div>
+      <aside class="panel" aria-live="off">
+        <div class="clock"><span id="clock">0:00</span><small id="clockOf"></small></div>
+        <dl class="kv">
+          <dt>Hub says</dt><dd id="hDet">…</dd>
+          <dt>Really</dt><dd id="hTrue">…</dd>
+          <dt>People</dt><dd id="hCount">…</dd>
+        </dl>
+        <table class="rooms">
+          <thead><tr><th>Room</th><th>Really there</th><th>Hub says</th></tr></thead>
+          <tbody id="roomRows"></tbody>
+        </table>
+        <p style="margin:auto 0 0;font-size:13px;color:#b9d2c7">“Wrong” marks a room where the hub disagrees with the simulated truth at this second. Most errors are rooms still held after someone left.</p>
+      </aside>
+    </div>
+    <div class="figs" id="figs"></div>
+  </div>
+</header>
+
+<section class="band">
+  <div class="wrap">
+    <h2 id="tlTitle">What the hub saw, second by second</h2>
+    <p class="sub">Each room has two rows: a thin line where a simulated person really was, and a bar for what the hub concluded. Click or drag anywhere on the chart to jump to that moment.</p>
+    <div class="legend">
+      <span><i class="lg" style="background:var(--truth);height:4px"></i>Someone really there</span>
+      <span><i style="background:var(--mot)"></i>Hub: motion</span>
+      <span><i style="background:var(--occ)"></i>Hub: occupied</span>
+      <span><i style="box-shadow:inset 0 0 0 1.5px var(--occ)"></i>Hub: occupied, still</span>
+    </div>
+    <div class="fig tl" id="tl"></div>
+    <h3 style="margin-top:22px;font-size:20px">People at home: real count and the hub's estimate</h3>
+    <div class="fig cnt" id="cnt"></div>
+    <div class="tip" id="tip" hidden></div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <h2>How it works</h2>
+    <div class="how">
+      <div>
+        <svg viewBox="0 0 300 140" aria-hidden="true"><circle cx="40" cy="70" r="12" fill="#00463c" stroke="#e6f5c8" stroke-width="3"/><circle cx="260" cy="70" r="12" fill="#00463c" stroke="#e6f5c8" stroke-width="3"/><path id="wave" d="M54 70 C80 50 100 90 126 70 S 160 30 180 74 S 220 92 246 70" fill="none" stroke="#e6f5c8" stroke-width="3"/><circle cx="160" cy="98" r="11" fill="#fff"/><path d="M146 116 q14 -14 28 0" stroke="#ff6f59" stroke-width="3" fill="none"/></svg>
+        <h3>Every pair of nodes is a link</h3>
+        <p>Each ESP32 pings the others 50 times a second and reads the channel state of every ping: how 52 radio subcarriers arrived. A person near the line between two nodes changes that pattern from one ping to the next.</p>
+      </div>
+      <div>
+        <svg viewBox="0 0 300 140" aria-hidden="true"><rect x="20" y="18" width="130" height="104" rx="6" fill="#ffffff12" stroke="#e6f5c866"/><rect x="150" y="18" width="130" height="104" rx="6" fill="#ff6f5955" stroke="#ff6f59"/><ellipse cx="190" cy="70" rx="80" ry="22" fill="#e6f5c826" stroke="#e6f5c8" stroke-dasharray="4 4"/><ellipse cx="215" cy="64" rx="22" ry="56" fill="#e6f5c826" stroke="#e6f5c8" stroke-dasharray="4 4"/><circle cx="110" cy="70" r="7" fill="#00463c" stroke="#e6f5c8" stroke-width="3"/><circle cx="270" cy="70" r="7" fill="#00463c" stroke="#e6f5c8" stroke-width="3"/><circle cx="215" cy="12" r="7" fill="#00463c" stroke="#e6f5c8" stroke-width="3"/><circle cx="215" cy="118" r="7" fill="#00463c" stroke="#e6f5c8" stroke-width="3"/></svg>
+        <h3>Links vote for rooms</h3>
+        <p>Each link is sensitive in an ellipse around its line. The hub works out how much of each ellipse lies in each room, then solves for the room activity that best explains all links at once. Two disturbed links that cross in one room point to that room.</p>
+      </div>
+      <div>
+        <svg viewBox="0 0 300 140" aria-hidden="true"><rect x="20" y="60" width="18" height="20" fill="#ff6f59"/><rect x="42" y="60" width="10" height="20" fill="#ff6f59"/><rect x="58" y="60" width="26" height="20" fill="#ff6f59"/><rect x="88" y="60" width="150" height="20" fill="#e6f5c8"/><line x1="20" y1="100" x2="280" y2="100" stroke="#e6f5c866"/><path d="M84 92 v16 M238 92 v16" stroke="#e6f5c8" stroke-width="2"/><text x="161" y="124" fill="#e6f5c8" font-size="15" text-anchor="middle" font-family="Inter,sans-serif">hold after the last sign of life</text><text x="52" y="46" fill="#ff6f59" font-size="15" text-anchor="middle" font-family="Inter,sans-serif">motion</text></svg>
+        <h3>Rooms hold their state</h3>
+        <p>A room turns occupied on sustained motion and stays so while there is motion or breathing-level activity, plus a hold time. If someone clearly walks into another room it lets go sooner, and after five minutes of complete silence the house counts as empty.</p>
+      </div>
+    </div>
+    <div class="build">
+      <p>Build it with about 5–8 ESP32 boards (about $5–8 each), one per room, and a Raspberry Pi or any always-on computer. Firmware, hub, dashboard and a build guide: <a href="https://github.com/3xNEI/S01n/tree/claude/wifi-sensing-esp32-occupancy-gvkta7/wifi-sense">WiFi Sense on GitHub</a>.</p>
+      <p class="note">The house and its people are simulated. Every room state, link and estimate shown is the real WiFi Sense engine's output, recorded one frame per second.</p>
+    </div>
+  </div>
+</section>
+
+<script>
+{
+const ROOMS = [
+  { id: "living", name: "Living room", r: [0, 0, 6, 5] },
+  { id: "kitchen", name: "Kitchen", r: [6, 0, 5, 4] },
+  { id: "hall", name: "Hallway", r: [6, 4, 5, 2] },
+  { id: "bedroom", name: "Bedroom", r: [0, 5, 6, 4] },
+  { id: "office", name: "Office", r: [6, 6, 5, 3] },
+];
+const NODES = [["1a01", 0.4, 2.5], ["1a02", 5.6, 0.4], ["1a03", 10.6, 0.4], ["1a04", 8.5, 5.0], ["1a05", 0.4, 8.6], ["1a06", 10.6, 8.6]];
+const PAIRS = [];
+for (let i = 0; i < NODES.length; i++) for (let j = i + 1; j < NODES.length; j++) PAIRS.push([i, j]);
+const STATE = ["Empty", "Occupied", "Still", "Motion"];
+const HOUSE = ["Learning…", "Someone is home", "Nobody home"];
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.round(s) % 60).padStart(2, "0")}`;
+const dur = (s) => (s >= 60 ? `${Math.floor(s / 60)} min${s % 60 ? ` ${Math.round(s % 60)} s` : ""}` : `${Math.round(s)} s`);
+const pct = (x) => `${Math.round(x * 100)}%`;
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+let F = [], pos = 0, playing = false, speed = 8, last = 0, chapters = [];
+const view = { plan: null, tl: null, cnt: null };
+
+const roomOf = (x, y) => ROOMS.findIndex((rm) => x >= rm.r[0] && x <= rm.r[0] + rm.r[2] && y >= rm.r[1] && y <= rm.r[1] + rm.r[3]);
+const peopleAt = (f) => { const out = []; for (let k = 0; k < f[8].length; k += 3) out.push([f[8][k] / 10, f[8][k + 1] / 10, f[8][k + 2]]); return out; };
+
+function stats() {
+  const warm = F.filter((f) => f[1] !== 0);
+  const home = warm.filter((f) => f[3] > 0), away = warm.filter((f) => f[3] === 0);
+  const knew = home.filter((f) => f[1] === 1).length / home.length;
+  const ghosts = away.filter((f) => /3/.test(f[4])).length;
+  let roomOk = 0;
+  for (const f of warm) for (let i = 0; i < ROOMS.length; i++) roomOk += ("123".includes(f[4][i])) === !!(f[6] >> i & 1);
+  const count = warm.filter((f) => f[2] === f[3]).length / warm.length;
+  const gone = F.findIndex((f, i) => i && f[3] === 0 && F[i - 1][3] > 0);
+  const called = F.findIndex((f, i) => i > gone && f[1] === 2);
+  const back = F.findIndex((f, i) => i > called && f[3] > 0);
+  const oneLeaves = F.findIndex((f, i) => i && f[3] === 1 && F[i - 1][3] === 2);
+  chapters = [[0, "Two at home"], [oneLeaves, "One leaves"], [gone, "Last one leaves"], [called, "Called empty"], [back, "Back home"]].filter((c) => c[0] > -1);
+  const delay = gone > -1 && called > -1 ? F[called][0] - F[gone][0] : null;
+  return { knew, ghosts, awayS: away.length, roomAcc: roomOk / (warm.length * ROOMS.length), count, delay, minutes: (F[F.length - 1][0] - F[0][0]) / 60 };
+}
+
+function header(s) {
+  $("finding").textContent = `In ${Math.round(s.minutes)} simulated minutes the hub ${s.knew > 0.995 ? "never missed" : `caught ${pct(s.knew)} of the time`} that someone was home and ${s.ghosts ? `imagined motion for ${s.ghosts} s` : "never imagined anyone"} while the house was empty. Rooms matched reality ${pct(s.roomAcc)} of the time; the untrained head count was exactly right ${pct(s.count)} of the time.`;
+  const figs = [
+    [pct(s.knew), "of the time someone was home, it knew"],
+    [`${s.ghosts} s`, `of phantom motion in ${dur(s.awayS)} with nobody home`],
+    [s.delay === null ? "—" : dur(s.delay), "to call the house empty after the last person left, by design"],
+    [pct(s.roomAcc), "of room-seconds match reality"],
+    [pct(s.count), "head count exactly right, untrained"],
+  ];
+  $("figs").innerHTML = figs.map(([v, l]) => `<div><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join("");
+  $("chips").innerHTML = chapters.map(([i, l]) => `<button data-i="${i}">${esc(l)} · ${mmss(F[i][0])}</button>`).join("");
+  $("clockOf").textContent = `/ ${mmss(F[F.length - 1][0])}`;
+}
+
+/* ---------- floor plan ---------- */
+function drawPlan() {
+  const box = $("plan"), W = box.clientWidth, H = box.clientHeight, m = 22;
+  if (W < 120 || H < 120) return;
+  const s = Math.min((W - 2 * m) / 11, (H - 2 * m) / 9), ox = (W - 11 * s) / 2, oy = (H - 9 * s) / 2;
+  const X = (x) => ox + x * s, Y = (y) => oy + y * s;
+  const rooms = ROOMS.map((rm, i) => `<g><rect id="r${i}" x="${X(rm.r[0]) + 2}" y="${Y(rm.r[1]) + 2}" width="${rm.r[2] * s - 4}" height="${rm.r[3] * s - 4}" rx="8"/><text x="${X(rm.r[0]) + 12}" y="${Y(rm.r[1]) + 26}" fill="#fff" font-size="${s > 40 ? 16 : 14}" font-weight="600">${esc(rm.name)}</text><text id="rt${i}" x="${X(rm.r[0]) + 12}" y="${Y(rm.r[1]) + 46}" fill="#cfe0d8" font-size="13"></text></g>`).join("");
+  const links = PAIRS.map(([a, b], k) => `<line id="l${k}" x1="${X(NODES[a][1])}" y1="${Y(NODES[a][2])}" x2="${X(NODES[b][1])}" y2="${Y(NODES[b][2])}" stroke="#e6f5c8" stroke-linecap="round"/>`).join("");
+  const nodes = NODES.map(([id, x, y]) => `<circle cx="${X(x)}" cy="${Y(y)}" r="7" fill="#00463c" stroke="#e6f5c8" stroke-width="3"/><text x="${X(x) + (x > 5.5 ? -12 : 12)}" y="${Y(y) + (y > 4.5 ? -10 : 20)}" text-anchor="${x > 5.5 ? "end" : "start"}" fill="#b9d2c7" font-size="13">${id}</text>`).join("");
+  box.innerHTML = `<svg>${rooms}<g>${links}</g>${nodes}<g id="ppl"></g></svg>`;
+  view.plan = { X, Y };
+  paint(true);
+}
+
+function paintPlan(f, fNext, frac) {
+  if (!view.plan) return;
+  const { X, Y } = view.plan;
+  for (let i = 0; i < ROOMS.length; i++) {
+    const st = +f[4][i], el = $("r" + i);
+    const fill = st === 3 ? "#ff6f5966" : st === 1 ? "#e6f5c83d" : st === 2 ? "#e6f5c814" : "#ffffff0d";
+    el.setAttribute("fill", fill);
+    el.setAttribute("stroke", st === 3 ? "#ff6f59" : st ? "#e6f5c8" : "#e6f5c840");
+    el.setAttribute("stroke-width", st ? 2 : 1);
+    el.setAttribute("stroke-dasharray", st === 2 ? "6 5" : "none");
+    $("rt" + i).textContent = st === 9 ? "No coverage" : STATE[st];
+  }
+  f[7].forEach((v, k) => { const a = Math.min(1, v / 80), el = $("l" + k); el.setAttribute("stroke-opacity", (0.1 + 0.85 * a).toFixed(2)); el.setAttribute("stroke-width", (1 + 4 * a).toFixed(1)); });
+  const p = peopleAt(f), q = fNext ? peopleAt(fNext) : p, same = p.length === q.length;
+  $("ppl").innerHTML = p.map(([x, y, act], k) => {
+    const px = same ? x + (q[k][0] - x) * frac : x, py = same ? y + (q[k][1] - y) * frac : y;
+    return `${act === 3 ? `<circle cx="${X(px)}" cy="${Y(py)}" r="16" fill="#ffffff2a"/>` : ""}<circle cx="${X(px)}" cy="${Y(py)}" r="9" fill="#fff"/>`;
+  }).join("");
+}
+
+function paintPanel(f) {
+  $("clock").textContent = mmss(f[0]);
+  $("hDet").textContent = HOUSE[f[1]];
+  $("hTrue").textContent = f[3] ? `${f[3]} ${f[3] === 1 ? "person" : "people"} home` : "Nobody home";
+  $("hCount").textContent = f[1] === 0 ? "Learning…" : `Estimate ${f[2]}, really ${f[3]}`;
+  const ppl = peopleAt(f), counts = ROOMS.map(() => 0);
+  for (const [x, y] of ppl) { const r = roomOf(x, y); if (r >= 0) counts[r]++; }
+  $("roomRows").innerHTML = ROOMS.map((rm, i) => {
+    const st = +f[4][i], det = st >= 1 && st <= 3, real = counts[i] > 0, wrong = f[1] !== 0 && det !== real;
+    return `<tr><td>${esc(rm.name)}</td><td>${counts[i] ? '<span class="dot"></span>'.repeat(counts[i]) : "—"}</td><td><span class="pill p${st === 9 ? 0 : st}">${st === 9 ? "No coverage" : STATE[st]}</span>${wrong ? '<span class="wrong">wrong</span>' : ""}</td></tr>`;
+  }).join("");
+}
+
+/* ---------- timeline and count chart ---------- */
+const LANES = [{ name: "Whole house", truth: (f) => f[3] > 0, det: (f) => (f[1] === 1 ? 1 : 0) }]
+  .concat(ROOMS.map((rm, i) => ({ name: rm.name, truth: (f) => !!(f[6] >> i & 1), det: (f) => { const c = +f[4][i]; return c === 9 ? 0 : c; } })));
+
+function runs(fn) { const out = []; let start = 0; for (let i = 1; i <= F.length; i++) if (i === F.length || fn(F[i]) !== fn(F[start])) { out.push([start, i, fn(F[start])]); start = i; } return out; }
+
+function drawTimeline() {
+  const box = $("tl"), W = box.clientWidth, narrow = W < 560, L = narrow ? 86 : 118, R = 10, T = narrow ? 24 : 46, lane = 36, B = 26;
+  const H = T + LANES.length * lane + B; box.style.minHeight = H + "px";
+  const x = (i) => L + (i / (F.length - 1)) * (W - L - R);
+  let g = "";
+  chapters.forEach(([i, l]) => { if (i > 0) g += `<line x1="${x(i)}" x2="${x(i)}" y1="${T - 6}" y2="${T + LANES.length * lane}" class="grid" stroke-dasharray="3 3"/>`; });
+  if (!narrow) {
+    const ends = [-1e9, -1e9];
+    for (const [i, l] of chapters) {
+      const w = l.length * 7.4, atEnd = x(i) + 4 + w > W - R, x0 = atEnd ? x(i) - 4 - w : x(i) + 4;
+      const row = x0 > ends[0] + 10 ? 0 : 1;
+      ends[row] = x0 + w;
+      g += `<text x="${atEnd ? x(i) - 4 : x(i) + 4}" y="${T - 10 - row * 18}"${atEnd ? ' text-anchor="end"' : ""}>${esc(l)}</text>`;
+    }
+  }
+  LANES.forEach((ln, k) => {
+    const y0 = T + k * lane;
+    g += `<text class="lab" x="0" y="${y0 + 20}">${esc(narrow ? ln.name.replace(" room", "").replace("Whole house", "House") : ln.name)}</text>`;
+    for (const [a, b, v] of runs(ln.truth)) if (v) g += `<rect class="s-truth" x="${x(a)}" y="${y0 + 3}" width="${Math.max(1, x(b) - x(a) - 1)}" height="4" rx="2"/>`;
+    for (const [a, b, v] of runs(ln.det)) if (v) {
+      const cls = v === 3 ? "s-mot" : v === 2 ? "s-still" : "s-occ", w = Math.max(1, x(b) - x(a) - 1);
+      g += v === 2 ? `<rect class="${cls}" x="${x(a) + 0.75}" y="${y0 + 11.75}" width="${Math.max(0.5, w - 1.5)}" height="12.5" rx="3"/>` : `<rect class="${cls}" x="${x(a)}" y="${y0 + 11}" width="${w}" height="14" rx="3"/>`;
+    }
+  });
+  const yAx = T + LANES.length * lane + 18;
+  for (let m = 0; m * 60 <= F[F.length - 1][0]; m += narrow ? 4 : 2) { const i = F.findIndex((f) => f[0] >= m * 60); if (i >= 0 && m * 60 >= F[0][0] && x(i) < W - R - 18) g += `<text x="${x(i)}" y="${yAx}" text-anchor="middle">${m}:00</text>`; }
+  box.innerHTML = `<svg>${g}<line id="phT" class="ph" y1="${T - 6}" y2="${T + LANES.length * lane}"/></svg>`;
+  view.tl = { x, L, R, W, T, lane };
+}
+
+function drawCount() {
+  const box = $("cnt"), W = box.clientWidth, H = box.clientHeight, narrow = W < 560, L = narrow ? 86 : 118, R = narrow ? 10 : 96, T = 10, B = 10;
+  const max = Math.max(3, ...F.map((f) => Math.max(f[2], f[3])));
+  const x = (i) => L + (i / (F.length - 1)) * (W - L - R), y = (v) => T + (1 - v / max) * (H - T - B);
+  const step = (fn) => F.map((f, i) => (i ? `H${x(i).toFixed(1)}V${y(fn(f)).toFixed(1)}` : `M${x(0).toFixed(1)} ${y(fn(f)).toFixed(1)}`)).join("");
+  let g = "";
+  for (let v = 0; v <= max; v++) g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" class="grid"/><text x="${L - 10}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
+  const last = F[F.length - 1];
+  g += `<path d="${step((f) => f[3])}" fill="none" stroke="var(--truth)" stroke-width="2"/>`;
+  g += `<path d="${step((f) => (f[1] === 0 ? 0 : f[2]))}" fill="none" stroke="var(--occ)" stroke-width="2" stroke-dasharray="5 3"/>`;
+  if (!narrow) { g += `<text class="lab" x="${W - R + 8}" y="${y(last[3]) - 4}">Really home</text><text x="${W - R + 8}" y="${y(last[2]) + 14}">Estimate</text>`; }
+  g += `<text class="lab" x="0" y="${T + 14}">People</text>`;
+  box.innerHTML = `<svg>${g}<line id="phC" class="ph" y1="${T}" y2="${H - B}"/></svg>`;
+  view.cnt = { x, L, R, W };
+}
+
+/* ---------- playback ---------- */
+let lastIdx = -1;
+function paint(force) {
+  if (!F.length) return;
+  const i = Math.max(0, Math.min(F.length - 1, Math.floor(pos))), frac = Math.max(0, Math.min(1, pos - i));
+  paintPlan(F[i], F[i + 1], frac);
+  if (force || i !== lastIdx) { paintPanel(F[i]); lastIdx = i; }
+  if (view.tl) { const px = view.tl.x(pos); $("phT").setAttribute("x1", px); $("phT").setAttribute("x2", px); }
+  if (view.cnt) { const px = view.cnt.x(pos); $("phC").setAttribute("x1", px); $("phC").setAttribute("x2", px); }
+}
+function setPlaying(on) {
+  playing = on;
+  $("play").setAttribute("aria-pressed", String(on));
+  $("play").setAttribute("aria-label", on ? "Pause" : "Play");
+  $("playIcon").innerHTML = on ? '<path d="M4 2h4v14H4zM10 2h4v14h-4z" fill="currentColor"/>' : '<path d="M4 2l12 7-12 7z" fill="currentColor"/>';
+  last = performance.now();
+  if (on) requestAnimationFrame(loop);
+}
+function loop(now) {
+  if (!playing) return;
+  pos = Math.max(0, pos + (Math.max(0, now - last) / 1000) * speed);
+  last = now;
+  if (pos >= F.length - 1) pos = 0;
+  paint();
+  requestAnimationFrame(loop);
+}
+function seek(i) { pos = Math.max(0, Math.min(F.length - 1, i)); paint(true); }
+
+$("play").onclick = () => setPlaying(!playing);
+for (const b of document.querySelectorAll(".seg button")) b.onclick = () => {
+  speed = +b.dataset.speed;
+  for (const o of document.querySelectorAll(".seg button")) o.setAttribute("aria-pressed", String(o === b));
+};
+$("chips").onclick = (e) => { const b = e.target.closest("button"); if (b) seek(+b.dataset.i); };
+document.addEventListener("keydown", (e) => {
+  if (e.target.closest("button,input")) return;
+  if (e.key === " ") { e.preventDefault(); setPlaying(!playing); }
+  if (e.key === "ArrowRight") seek(pos + 10);
+  if (e.key === "ArrowLeft") seek(pos - 10);
+});
+
+function idxFrom(e, v) { const r = e.currentTarget.getBoundingClientRect(); return ((e.clientX - r.left - v.L) / (v.W - v.L - v.R)) * (F.length - 1); }
+function hover(e, v, laneOf) {
+  const i = Math.round(idxFrom(e, v)), tip = $("tip");
+  if (i < 0 || i >= F.length) { tip.hidden = true; return; }
+  const f = F[i], wrap = tip.parentElement.getBoundingClientRect();
+  const k = laneOf ? laneOf(e) : -1;
+  let html = `<b>${mmss(f[0])}</b> · really ${f[3]} home<br>Hub: ${esc(HOUSE[f[1]])}${f[1] === 1 ? `, estimate ${f[2]}` : ""}`;
+  if (k > 0) { const c = +f[4][k - 1]; html += `<br>${esc(ROOMS[k - 1].name)}: really ${(f[6] >> (k - 1)) & 1 ? "occupied" : "empty"}, hub ${c === 9 ? "no coverage" : STATE[c].toLowerCase()}`; }
+  tip.innerHTML = html;
+  tip.hidden = false;
+  tip.style.left = `${Math.min(wrap.width - 130, Math.max(130, e.clientX - wrap.left))}px`;
+  tip.style.top = `${e.clientY - wrap.top}px`;
+}
+for (const [id, key] of [["tl", "tl"], ["cnt", "cnt"]]) {
+  const el = $(id);
+  let drag = false;
+  const laneOf = id === "tl" ? (e) => { const r = el.getBoundingClientRect(); return Math.floor((e.clientY - r.top - view.tl.T) / view.tl.lane); } : null;
+  el.addEventListener("pointerdown", (e) => { drag = true; el.setPointerCapture(e.pointerId); seek(idxFrom(e, view[key])); });
+  el.addEventListener("pointermove", (e) => { if (drag) seek(idxFrom(e, view[key])); hover(e, view[key], laneOf); });
+  el.addEventListener("pointerup", () => { drag = false; });
+  el.addEventListener("pointerleave", () => { $("tip").hidden = true; });
+}
+
+const redraw = () => { if (!F.length) return; drawPlan(); drawTimeline(); drawCount(); paint(true); };
+const ro = new ResizeObserver(() => redraw());
+
+fetch("replay.json").then((r) => r.json()).then((data) => {
+  F = data;
+  header(stats());
+  ro.observe($("plan"));
+  ro.observe($("tl"));
+  redraw();
+  if (!reduce) setPlaying(true);
+}).catch(() => { $("finding").textContent = "Couldn't load the recorded session (replay.json)."; });
+}
+</script>

@@ -1,0 +1,11 @@
+# Netlify build for the WiFi Sense website (replay visualizer + documentation).
+# If you connect this repository to Netlify, set the base directory to "wifi-sense".
+[build]
+  command = "pip install 'markdown>=3.5' && python3 tools/build_site.py site"
+  publish = "site"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"

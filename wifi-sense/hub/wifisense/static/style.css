@@ -73,6 +73,11 @@ h3 { font-size: 15px; margin: 18px 0 8px; font-weight: 650; }
 .brand span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .brand-icon { width: 24px; height: 24px; flex: none; fill: none; stroke: var(--accent); stroke-width: 2.2; stroke-linecap: round; }
 .brand-icon circle { fill: var(--accent); stroke: none; }
+.top-right { display: flex; align-items: center; gap: 14px; flex: none; }
+.docs-btn { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 14px; color: var(--text); text-decoration: none; padding: 7px 13px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); white-space: nowrap; }
+.docs-btn:hover { border-color: var(--accent); color: var(--accent); }
+.docs-btn svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
+@media (max-width: 480px) { .conn #conn-text { display: none; } }
 .conn { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; white-space: nowrap; }
 .conn .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
 .conn.ok .dot { background: var(--ok); }

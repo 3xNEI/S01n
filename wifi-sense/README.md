@@ -3,6 +3,11 @@
 Detect whether people are home, which rooms they're in, and roughly how many
 there are, using a mesh of cheap ESP32 boards and no cameras or wearables.
 
+**Website:** [wifi-sense.netlify.app](https://wifi-sense.netlify.app): a replay of a
+simulated house through the real engine, plus this documentation at
+[/docs](https://wifi-sense.netlify.app/docs/). The hub dashboard's **Docs** button
+opens it too.
+
 The boards constantly exchange tiny Wi-Fi packets. Every packet carries
 *channel state information* (CSI): how each of 52 radio subcarriers arrived.
 A person moving anywhere near the path between two boards changes that pattern.
@@ -40,11 +45,9 @@ pip install -e ".[mqtt]"
 wifisense --simulate          # then open http://localhost:8080
 ```
 
-There's also a standalone replay page in [`docs/visualizer/`](docs/visualizer/): a
-19-minute simulated session recorded from the real engine, showing where people
-really were against what the hub detected. Regenerate its data with
-`python tools/export_replay.py docs/visualizer/replay.json`, and view it with
-`python3 -m http.server` from that folder.
+The [online replay](https://wifi-sense.netlify.app) shows a 19-minute simulated
+session recorded from the real engine: where people really were against what the
+hub detected. Its source is in [`docs/visualizer/`](docs/visualizer/).
 
 ---
 
@@ -242,6 +245,11 @@ cd wifi-sense/hub && pip install -e ".[dev]" && pytest      # hub tests (~1 min)
 cd wifi-sense/firmware/test && cc -O2 -I../main test_features.c ../main/ws_features.c -lm -o test_features && ./test_features
 ```
 
+The website (replay plus these docs rendered from the Markdown files) is built
+with `pip install markdown && python tools/build_site.py` into `site/`; Netlify
+runs the same command from `netlify.toml`. Regenerate the replay's data with
+`python tools/export_replay.py docs/visualizer/replay.json`.
+
 The hub tests include a cross-check that compiles the firmware's C feature
 code and verifies the Python reference implementation (used by the
 simulator) matches it bit for bit after quantisation. The simulator models
@@ -260,5 +268,7 @@ wifi-sense/
 │   │   └── static/      dashboard (plain HTML/CSS/JS, no build step)
 │   ├── tests/
 │   └── config.example.yaml
-└── docs/
+├── docs/                guides, the replay page (visualizer/) and the docs site style (site/)
+├── tools/               export_replay.py (replay data), build_site.py (website)
+└── netlify.toml         website build for Netlify (base directory: wifi-sense)
 ```

@@ -29,6 +29,9 @@ button{font:600 15px Inter,system-ui,sans-serif;cursor:pointer;border-radius:999
 .seg{display:flex;border:1.5px solid #ffffff55;border-radius:999px;padding:3px}
 .seg button{border:0;background:none;color:#fff;padding:7px 12px;min-height:38px}
 .seg button[aria-pressed=true]{background:#ffffff26}
+.docs{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 18px;border-radius:999px;border:1.5px solid var(--lime);color:var(--lime);font-weight:600;font-size:15px;text-decoration:none;white-space:nowrap}
+.docs:hover{background:var(--lime);color:#00463c}
+.docs:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
 .chips button{border:1.5px solid #ffffff40;background:none;color:#e6efe9;padding:6px 12px;font-size:14px;min-height:36px}
 .chips button:hover{border-color:var(--lime);color:#fff}
@@ -100,6 +103,7 @@ a{color:var(--occ);font-weight:600}
           <button data-speed="8" aria-pressed="true">8×</button>
           <button data-speed="32" aria-pressed="false">32×</button>
         </div>
+        <a class="docs" href="https://wifi-sense.netlify.app/docs/"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1.5h7l3 3v10H3z M10 1.5v3h3 M5.5 8h5 M5.5 11h5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>Documentation</a>
       </div>
     </div>
     <div class="chips" id="chips" aria-label="Jump to"></div>
@@ -171,7 +175,7 @@ a{color:var(--occ);font-weight:600}
       </div>
     </div>
     <div class="build">
-      <p>Build it with about 5–8 ESP32 boards (about $5–8 each), one per room, and a Raspberry Pi or any always-on computer. Firmware, hub, dashboard and a build guide: <a href="https://github.com/3xNEI/S01n/tree/claude/wifi-sensing-esp32-occupancy-gvkta7/wifi-sense">WiFi Sense on GitHub</a>.</p>
+      <p>Build it with about 5–8 ESP32 boards (about $5–8 each), one per room, and a Raspberry Pi or any always-on computer. Read the <a href="https://wifi-sense.netlify.app/docs/">documentation</a> for the shopping list, placement, flashing and setup; the code is <a href="https://github.com/3xNEI/S01n/tree/claude/wifi-sensing-esp32-occupancy-gvkta7/wifi-sense">on GitHub</a>.</p>
       <p class="note">The house and its people are simulated. Every room state, link and estimate shown is the real WiFi Sense engine's output, recorded one frame per second.</p>
     </div>
   </div>
